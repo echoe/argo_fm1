@@ -1,5 +1,8 @@
 # Where the OPX engine keeps its data (Argo)
 
+NOTE FOR HUMANS READING THIS:
+-This is written by LLM, it's just how the OPX4 engine's patches are saved. Because the OPx4 engine is so large, saving the patches is dicey and you have to do stuff like this.
+
 The OPX engine's patches are saved in five flash objects, 8 KiB each (an A/B pair of 4 KiB sectors, `storage.c`): the **sixth
 object of each sequence bank store** (`opx_map.h`, `OPX_OBJ_ADDR`). A store has room for six objects; since the sparse
 sequence bank format (`patbank_store.c`, 1.8.7) it uses five, so every store's sixth is free:
