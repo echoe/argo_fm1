@@ -337,7 +337,10 @@ static void arp_off(track_t *t)                  /* the sounding arp note(s) end
 typedef struct { uint8_t deg[GEN_N], thr[GEN_N], cthr[GEN_N], aux[GEN_N], ready, last; uint32_t rnd; } gen_t;
 static gen_t gen[NTRK];
 /* the knobs of GEN per track (the GEN page; saved with the sequence banks, patbank_store.c): not track parameters, so no
- * project format, user preset or protocol changes. ALGO: 0..127 the algorithms the notes are re-voiced by (0: none) */
+ * project format, user preset or protocol changes. ALGO is the STYLE: its byte >> 4 picks one of GEN_STYLES (gen_style_of), the
+ * UI steps it a whole style at a time (ui_input.c gen_edit), and picking one loads that style's DENS, CHORD and EVOLVE. The
+ * byte keeps the old ALGO's marks: 42 / 84 / 127 are POWER (the fifths), BOUNCE and DRUMS, as they were, so a stored bank
+ * still plays what it did. */
 enum { GS_DENS, GS_CHORD, GS_EVOLVE, GS_ALGO, GS_N };
 static uint8_t gen_set[NTRK][GS_N] = {{64, 0, 24, 0}, {64, 0, 24, 0}, {64, 0, 24, 0}, {64, 0, 24, 0}};
 static void gen_defaults(void)
@@ -374,23 +377,117 @@ static uint32_t gen_note(const track_t *t, const uint8_t *iv, uint32_t n, uint32
 {
     return (uint32_t)clamp(48 + (int32_t)t->p[P_ROOT] + 12 * (int32_t)(d / n) + iv[d % n] + t->p[P_TRANS], 0, 127);
 }
+/* STYLES: a recipe the pattern is made from (gen_fill) and played through (gen_fire), picked with the ALGO knob (STYLE).
+ *   rhythm  how THR is filled, so DENS adds steps in a musical order: RAND uniform, META the 16th grid's weights (the beat first,
+ *           then the 8ths, then the 16ths), EUCL the steps of a Euclidean 16 ranked by the fewest pulses whose pattern has them
+ *           (8 DENS to a hit, more DENS only adds), rotated by the pattern's seed
+ *   algo    the re-voicing at play time (gen_algo): none, the fifths, the bounce, the drum's pattern
+ *   walk    the walk's greatest step in scale degrees (0: the notes hold still)
+ *   motif   0, or the length of a motif the loop repeats (rhythm, chords and notes), each repeat shifted in the scale
+ *   pedal   /128: the chance a step returns to the root;  leap /128: the chance it jumps an octave
+ *   vel     the accents (gen_vel);  gate  /128 of the track's GATE;  dens, chord, evolve  the knobs the style starts from */
+enum { RH_RAND, RH_META, RH_EUCL };
+enum { AL_NONE, AL_FIFTHS, AL_BOUNCE, AL_DRUM };
+enum { VL_RAND, VL_DOWN, VL_OFF, VL_SOFT };
+typedef struct { uint8_t rhythm, algo, walk, motif, pedal, leap, vel, gate, dens, chord, evolve; } gen_style_t;
+#define GEN_STYLES 8u
+/* the order is stored (the byte >> 4): append only, and keep POWER at 2, BOUNCE at 5, DRUMS at 7 (the old ALGO's marks) */
+static const gen_style_t GSTYLE[GEN_STYLES] = {
+    /* rhythm   algo        walk motif pedal leap vel      gate dens chord evolve */
+    {RH_RAND, AL_NONE,    2, 0,  0,  0, VL_RAND, 128,  64,  0, 24},   /* FREE:   as GEN always was */
+    {RH_RAND, AL_NONE,    1, 0,  0, 24, VL_SOFT, 128,  36, 40, 10},   /* DRIFT:  sparse, soft, slow, suspended chords */
+    {RH_META, AL_FIFTHS,  2, 0, 26,  0, VL_DOWN, 128,  80,  0, 16},   /* POWER:  roots and fifths on the beat */
+    {RH_META, AL_NONE,    1, 0, 52, 32, VL_OFF,   60,  96,  0, 12},   /* ACID:   16ths, root pedal, octave jumps */
+    {RH_EUCL, AL_NONE,    1, 0,  0,  0, VL_DOWN, 100,  56,  0, 20},   /* EUCLID: even gaps, stepwise */
+    {RH_RAND, AL_BOUNCE,  2, 0,  0,  0, VL_RAND, 128,  72,  0, 24},   /* BOUNCE: low and high, alternating */
+    {RH_META, AL_NONE,    1, 8,  0,  0, VL_DOWN, 128,  96, 16, 14},   /* MOTIF:  8 steps, repeated and shifted */
+    {RH_META, AL_DRUM,    0, 0,  0,  0, VL_DOWN,  64, 100,  0,  8},   /* DRUMS:  root and octave, strong and soft */
+};
+static const char *const GEN_STYLE_NAME[GEN_STYLES] = {"FREE", "DRIFT", "POWER", "ACID", "EUCLID", "BOUNCE", "MOTIF", "DRUMS"};
+static uint32_t gen_style_of(uint32_t trk)
+{
+    uint32_t v = (uint32_t)gen_set[trk % NTRK][GS_ALGO] >> 4;
+    return v < GEN_STYLES ? v : GEN_STYLES - 1u;
+}
+static const gen_style_t *gen_style(const track_t *t) { return &GSTYLE[gen_style_of(trk_index(t))]; }
+/* style s is picked on track trk: the knobs it starts from, and the pattern made again in it (the UI's, ui_input.c gen_edit) */
+static void gen_style_pick(uint32_t trk, uint32_t s)
+{
+    const gen_style_t *st;
+    s = s < GEN_STYLES ? s : GEN_STYLES - 1u;
+    st = &GSTYLE[s];
+    trk %= NTRK;
+    gen_set[trk][GS_ALGO] = (uint8_t)(s << 4);
+    gen_set[trk][GS_DENS] = st->dens;
+    gen_set[trk][GS_CHORD] = st->chord;
+    gen_set[trk][GS_EVOLVE] = st->evolve;
+    gen[trk].ready = 0;
+}
 static void gen_fill(const track_t *t, gen_t *g)
 {
-    uint8_t iv[12];
-    uint32_t i, n = gen_scale(t, iv), r = gen_range(n, t), d = r / 2u;
+    static const uint8_t META[16] = {0, 92, 56, 100, 24, 96, 64, 104, 8, 92, 48, 100, 32, 96, 72, 108};   /* < 127: DENS 127 plays all */
+    static const int8_t SHIFT[4] = {0, 2, 1, -1};
+    const gen_style_t *st = gen_style(t);
+    uint8_t iv[12], eu[16];
+    uint32_t i, j, k, n = gen_scale(t, iv), rot;
+    int32_t r = (int32_t)gen_range(n, t), d = r / 2;
     g->rnd = ((uint32_t)rng() << 16 ^ (uint32_t)rng() ^ (uint32_t)trk_index(t) * 0x01000193u) | 1u;
+    rot = gen_rand(g) & 15u;
+    if (st->rhythm == RH_EUCL) {
+        uint8_t km[16];
+        for (j = 0; j < 16u; j++)                        /* step j: the fewest pulses k of 16 whose Euclidean pattern hits it */
+            for (km[j] = 1; km[j] < 16u && ((j * km[j]) & 15u) >= km[j]; km[j]++)
+                ;
+        for (j = 0; j < 16u; j++) {                      /* its rank in that order (ties: the earlier step): 8 DENS to a hit */
+            for (k = 0, i = 0; i < 16u; i++)
+                k += km[i] < km[j] || (km[i] == km[j] && i < j);
+            eu[j] = (uint8_t)(k * 8u);
+        }
+    }
     for (i = 0; i < GEN_N; i++) {
-        int32_t m = (int32_t)(gen_rand(g) % 5u) - 2;     /* a walk: mostly near the last note, drawn back to the middle */
-        if ((d > r * 3u / 4u && m > 0) || (d < r / 4u && m < 0))
-            m = -m;
-        d = (uint32_t)clamp((int32_t)d + m, 0, (int32_t)r - 1);
+        uint32_t x = gen_rand(g) & 127u, jit = gen_rand(g) & 15u;
+        if (st->motif && i >= st->motif) {               /* a repeat of the motif, a degree or two up or down */
+            uint32_t s = i % st->motif;
+            d = clamp((int32_t)g->deg[s] + SHIFT[(i / st->motif) & 3u], 0, r - 1);
+            g->deg[i] = (uint8_t)d;
+            g->thr[i] = g->thr[s];
+            g->cthr[i] = g->cthr[s];
+            g->aux[i] = g->aux[s];
+            continue;
+        }
+        if (x < st->pedal)
+            d = 0;                                       /* back to the root */
+        else if (x < (uint32_t)st->pedal + st->leap)
+            d += d + (int32_t)n < r ? (int32_t)n : -(int32_t)n;   /* an octave up, or down from the top */
+        else {                                           /* a walk: mostly near the last note, drawn back to the middle */
+            int32_t m = (int32_t)(gen_rand(g) % (2u * st->walk + 1u)) - (int32_t)st->walk;
+            if ((d > r * 3 / 4 && m > 0) || (d < r / 4 && m < 0))
+                m = -m;
+            d += m;
+        }
+        d = clamp(d, 0, r - 1);
         g->deg[i] = (uint8_t)d;
-        g->thr[i] = (uint8_t)(gen_rand(g) & 127u);
+        g->thr[i] = (uint8_t)(st->rhythm == RH_EUCL ? eu[(i + rot) & 15u] + (jit & 3u)
+                              : st->rhythm == RH_META ? META[i & 15u] + jit : gen_rand(g) & 127u);
         g->cthr[i] = (uint8_t)(gen_rand(g) & 127u);
         g->aux[i] = (uint8_t)(gen_rand(g) & 255u);
     }
     g->last = (uint8_t)d;
     g->ready = 1;
+}
+/* the style's accents on step i: v is the step's own loudness (64..127) */
+static uint32_t gen_vel(const gen_style_t *st, uint32_t i, uint32_t v)
+{
+    switch (st->vel) {
+    case VL_DOWN:                                        /* the beat strong, the rest softer */
+        return (i & 3u) ? v * 3u / 4u : 127u - (127u - v) / 4u;
+    case VL_OFF:                                         /* the off-beat 8ths strong */
+        return (i & 3u) == 2u ? 127u - (127u - v) / 4u : v * 3u / 4u;
+    case VL_SOFT:
+        return v / 2u + 20u;
+    default:
+        return v;
+    }
 }
 /* a loop ended: each of the first len steps changes with the chance EVOLVE / 128 */
 static __attribute__((noinline)) void gen_evolve(const track_t *t, gen_t *g, uint32_t len)
@@ -405,19 +502,20 @@ static __attribute__((noinline)) void gen_evolve(const track_t *t, gen_t *g, uin
             int32_t m = (int32_t)(x % 4u) - 2;
             m += m >= 0;
             g->deg[i] = (uint8_t)clamp((int32_t)g->deg[i] + m, 0, (int32_t)r - 1);
-        } else if (x < 106u)
-            g->thr[i] = (uint8_t)(gen_rand(g) & 127u);   /* it comes or goes with DENS */
+        } else if (x < 106u)                             /* it comes or goes with DENS (a styled rhythm: only a little) */
+            g->thr[i] = gen_style(t)->rhythm == RH_RAND ? (uint8_t)(gen_rand(g) & 127u)
+                        : (uint8_t)clamp((int32_t)g->thr[i] + (int32_t)(gen_rand(g) & 31u) - 16, 0, 126);
         else if (x < 118u)
             g->cthr[i] = (uint8_t)(gen_rand(g) & 127u);  /* it turns into a chord, or not */
         else
             g->aux[i] = (uint8_t)(gen_rand(g) & 255u);   /* another voicing and loudness */
     }
 }
-/* ALGO's algorithms: FIFTHS the note to the nearest scale degree that is a root or a fifth (a power sound), BOUNCE the lower
- * half of the range with the register flipping each step, DRUM the kit's pattern: the root on the even steps, the note the
- * octave above on the odd, the even ones strong, the odd soft. gen_algo: 0..127 picks the place between them (0 none, 42 the
- * fifths, 84 the bounce, the most the drum's); a step takes the next algorithm with the chance in between, a stable hash of
- * the step, so the blend is steady between loops and redraws. The notes stay of the scale; the drum's also sets the accent. */
+/* The styles' re-voicings: FIFTHS the note to the nearest scale degree that is a root or a fifth (a power sound), BOUNCE the
+ * lower half of the range with the register flipping each step, DRUM the kit's pattern: the root on the even steps, the note
+ * the octave above on the odd, the even ones strong, the odd soft. gen_algo applies the one the track's style names (before
+ * the styles ALGO blended them by a stable hash of the step; now they are steps, not a blend). The notes stay of the scale;
+ * the drum's also sets the accent. */
 static uint32_t gen_algo_fifths(const uint8_t *iv, uint32_t n, uint32_t r, uint32_t d)
 {
     uint32_t k, best = 0, bd = 99u;
@@ -445,21 +543,17 @@ static uint32_t gen_algo_drum(uint32_t n, uint32_t r, uint32_t i, uint32_t *vel)
 }
 static uint32_t gen_algo(gen_t *g, const track_t *t, const uint8_t *iv, uint32_t n, uint32_t r, uint32_t i, uint32_t d, uint32_t *vel)
 {
-    uint32_t v = gen_set[trk_index(t)][GS_ALGO];
-    if (!v)
+    (void)g;
+    switch (gen_style(t)->algo) {
+    case AL_FIFTHS:
+        return gen_algo_fifths(iv, n, r, d);
+    case AL_BOUNCE:
+        return gen_algo_bounce(i, r, d);
+    case AL_DRUM:
+        return gen_algo_drum(n, r, i, vel);
+    default:
         return d;
-    {
-        uint32_t a = v / 42u, b = a < 3u ? a + 1u : 3u, p = v % 42u;
-        if (b > a && (((i * 2654435761u) + ((uint32_t)g->aux[i] << 16)) % 42u) >= p)
-            b = a;
-        if (b == 1u)
-            d = gen_algo_fifths(iv, n, r, d);
-        else if (b == 2u)
-            d = gen_algo_bounce(i, r, d);
-        else if (b == 3u)
-            d = gen_algo_drum(n, r, i, vel);
     }
-    return d;
 }
 /* the chord on step i: the offsets in scale degrees above its note (max 3), how many; 0 none */
 static uint32_t gen_chord(const gen_t *g, uint32_t i, uint32_t c, uint8_t *off)
@@ -481,6 +575,7 @@ static __attribute__((noinline)) void gen_fire(track_t *t, uint32_t period)
 {
     uint8_t iv[12], off[3];
     gen_t *g = &gen[trk_index(t)];
+    const gen_style_t *st = gen_style(t);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, (int32_t)GEN_N), i, n, r, d, k, nt, vel, nc;
     t->arp_idx++;
     if (t->arp_note)
@@ -495,9 +590,9 @@ static __attribute__((noinline)) void gen_fire(track_t *t, uint32_t period)
     n = gen_scale(t, iv);
     r = gen_range(n, t);
     d = g->deg[i] < r ? g->deg[i] : r - 1u;
-    vel = 64u + (g->aux[i] >> 2);
-    d = gen_algo(g, t, iv, n, r, i, d, &vel);
-    t->arp_off = period * (uint32_t)t->p[P_AGATE] / 128u;
+    vel = gen_vel(st, i, 64u + (g->aux[i] >> 2));
+    d = gen_algo(g, t, iv, n, r, i, d, &vel);          /* (the drum's sets its own accent) */
+    t->arp_off = period * (uint32_t)t->p[P_AGATE] / 128u * st->gate / 128u;
     nc = gen_chord(g, i, (uint32_t)gen_set[trk_index(t)][GS_CHORD], off);
     for (k = 0; k <= nc; k++) {
         nt = gen_note(t, iv, n, d + (k ? off[k - 1u] : 0u));

@@ -93,7 +93,8 @@ M-VAVE and FM-1 are trademarks of their respective owners. Argo is not affiliate
 
 Argo is built off of Felucca but has many tweaks. The 'selling point' features are:
 
-- Eight up to 128-step sequences per track that you can swap between live, and one sequence chain per track.
+- Eight sequences of up to 128 steps per track that you can swap between live.
+- One sequence chain per track [chaining multiple sequences to play one after the other].
 - Patch swapping per step [only within the same synth engine].
 - A generative sequencer.
 - Greatly expanded and playable chord modes.
@@ -135,9 +136,18 @@ The GEN page has these knobs to control the randomization for the selected track
 - **DENS** (KNOB 1): Density - this controls how many note events are created. Turning it up adds notes to the same loop and turning it down takes them away; 0 plays nothing, 100 % makes a note on every step.
 - **CHORD** (KNOB 2): This controls if the created notes are chords, and the amount controls how complex the chord is. 0 plays single notes, and from 1 a growing share of the steps are chords - all of the notes are chords from halfway through, but the odds are that they get fancier and fancier as you keep going, with chords getting more notes, etc.
 - **EVOLVE** (KNOB 3): How much the loop changes after each play. 0 repeats it exactly; a little moves a few notes a step or two in the scale (now and then a new chance, chord or loudness); 100 % changes nearly every step each loop.
-- **ALGO** (KNOB 4): The algorithm the generative engine uses to bias it to pick different notes. It starts with no algorithm (full randomness for every note within the other parameters). At 33% it has a 'Fifths' algorithm [playing only fifths], at 67% a 'Bounce' algorithm, and at 100% it's a 'DRUMS' algorithm Those algorithm settings are simply biased to hitting different notes differently.
+- **STYLE** (KNOB 4): The recipe the loop is made from. Each detent is one style, and the screen shows its name. Picking a style loads the DENS, CHORD and EVOLVE it sounds best at and makes a new loop in it. A style shapes the rhythm, how the notes move, accents, and gate length:
+  - **FREE** - random rhythm, a wandering line.
+  - **DRIFT** - sparse, soft, steps with the odd octave leap and suspended chords. Ambient.
+  - **POWER** - roots and fifths on the beat.
+  - **ACID** - busy 16ths with short gates, off-beat 8ths accented, a root pedal and octave jumps.
+  - **EUCLID** - evenly spread hits (a Euclidean rhythm), stepwise melody. DENS adds one hit per notch, so it stays even as you turn it up.
+  - **BOUNCE** - low and high notes alternating.
+  - **MOTIF** - an 8-step phrase that repeats, each repeat a scale step or two higher. It sounds composed; EVOLVE slowly mutates it away.
+  - **DRUMS** - root and octave.
+  In rhythmic styles (everything but FREE, DRIFT and BOUNCE) DENS fills in the beat first, then the 8ths, then the 16ths, instead of at random.
 
-- To change the length of the generated loop, you need to change the length of the underlying sequence. Hold SEQ and you can change LEN there - it only generates up to 32 steps though, at the arp's rate. Swing, Gate, and Probability apply too.
+- To change the length of the generated loop, you need to change the length of the underlying sequence. Hold SEQ and you can change LEN up to 32 steps at the arp's rate. Swing, Gate, and Probability apply too.
 - The knobs are saved with the sequence banks (project SAVE, RESTORE LAST); the loop itself is made either when GEN starts or when a project loads, and simply pauses if you pause the FM-1.
 - Record-arm a track to record the generated notes into the underlying sequence if it makes something you really like. You will probably want to disable the arpeggiator after that; otherwise the saved notes and the generated notes will play at the same time. With 8 sequences, though, you can also save a sequence and then switch to a new sequence, and save different generated patterns you like that way.
 

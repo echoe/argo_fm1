@@ -513,11 +513,19 @@ static int32_t accel(uint32_t role, int32_t s, int32_t range)
 /* MIXER page: KNOB 1 LEVEL, 2 PAN, 3 REV send, 4 MUTE of the selected track (right = ON, left = OFF: the
  * track itself is ALGORITHM's, on every page). Pattern length stays on SEQ. */
 #if FELUCCA_PATBANK
-/* ARP > GEN: KNOB 1..4 DENS, CHORD, EVOLVE, ALGO of the selected track (0..127) */
+/* ARP > GEN: KNOB 1..4 DENS, CHORD, EVOLVE (0..127) and STYLE (one of GEN_STYLES a detent; a new one loads its DENS, CHORD
+ * and EVOLVE and makes the pattern again in it) of the selected track */
 static void gen_edit(uint32_t slot, int32_t steps)
 {
     uint32_t t = song.sel % NTRK;
-    if (slot < GS_N) {
+    if (slot == GS_ALGO) {
+        uint32_t cur = gen_style_of(t), nxt = (uint32_t)clamp((int32_t)cur + steps, 0, (int32_t)GEN_STYLES - 1);
+        if (nxt != cur) {
+            gen_style_pick(t, nxt);
+            pb_dirty |= 0xFu;
+            pb_gen++;
+        }
+    } else if (slot < GS_N) {
         gen_set[t][slot] = (uint8_t)clamp((int32_t)gen_set[t][slot] + steps, 0, 127);
         pb_dirty |= 0xFu;                                /* (the settings are in the sequence store's first four objects) */
         pb_gen++;

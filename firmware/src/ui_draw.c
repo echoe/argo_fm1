@@ -1205,14 +1205,17 @@ static void draw_columns(void)
         draw_column(3, "SPEED", sv, "ms", VAL(3u), (int32_t)CPK_SPEED(&cpk) * 1000 / (int32_t)CPK_STRUM_MAX, ICON_RATE);
         return;
     }
-    if (cur_page()->graph == GR_GENS) {                /* ARP > GEN: DENS, CHORD, EVOLVE and ALGO of the selected track */
-        static const char *const GL[GS_N] = {"DENS", "CHORD", "EVOLVE", "ALGO"};
+    if (cur_page()->graph == GR_GENS) {                /* ARP > GEN: DENS, CHORD, EVOLVE and STYLE of the selected track */
+        static const char *const GL[GS_N] = {"DENS", "CHORD", "EVOLVE", "STYLE"};
         static const uint8_t GI[GS_N] = {ICON_PROB, ICON_MIX, ICON_LOOP, ICON_ALGORITHM};
         uint32_t t = song.sel % NTRK;
         char gv[GS_N][8];
         for (c = 0; c < GS_N; c++) {
             uint32_t v = gen_set[t][c];
-            if ((c == GS_CHORD || c == GS_ALGO) && !v) {
+            if (c == GS_ALGO) {                          /* the style's name, the bar its place in the list */
+                str_cpy(gv[c], GEN_STYLE_NAME[gen_style_of(t)], sizeof gv[c]);
+                draw_column(c, GL[c], gv[c], "", VAL(c), (int32_t)gen_style_of(t) * 1000 / (int32_t)(GEN_STYLES - 1u), GI[c]);
+            } else if (c == GS_CHORD && !v) {
                 str_cpy(gv[c], "OFF", sizeof gv[c]);
                 draw_column(c, GL[c], gv[c], "", VAL(c), 0, GI[c]);
             } else {

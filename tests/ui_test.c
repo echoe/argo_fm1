@@ -9564,16 +9564,18 @@ static int test_seq_end_knob(void)
         ok &= gen_set[sel][GS_CHORD] == 33;
         turn(EN_K3, -4); frames(4);
         ok &= gen_set[sel][GS_EVOLVE] == 20;
-        turn(EN_K4, 2); frames(4);
-        ok &= gen_set[sel][GS_ALGO] == 2 && TSEL->p[P_AMODE] == mode && TSEL->p[P_SCALE] == scl;
-        turn(EN_K4, 99); frames(4);
-        ok &= gen_set[sel][GS_ALGO] == 101;
+        turn(EN_K4, 2); frames(4);                              /* STYLE: a style a detent (POWER), its knobs loaded, the pattern remade */
+        ok &= gen_style_of(sel) == 2u && gen_set[sel][GS_ALGO] == 32 && gen_set[sel][GS_DENS] == GSTYLE[2].dens &&
+              gen_set[sel][GS_CHORD] == GSTYLE[2].chord && gen_set[sel][GS_EVOLVE] == GSTYLE[2].evolve && !gen[sel].ready &&
+              TSEL->p[P_AMODE] == mode && TSEL->p[P_SCALE] == scl;
+        turn(EN_K1, 5); frames(4);                              /* (a knob turned after it stays: only a new style reloads them) */
+        ok &= gen_set[sel][GS_DENS] == GSTYLE[2].dens + 5 && gen_style_of(sel) == 2u;
         turn(EN_K4, 200); frames(4);
-        ok &= gen_set[sel][GS_ALGO] == 127;
+        ok &= gen_style_of(sel) == GEN_STYLES - 1u;             /* (the last: it stops) */
         turn(EN_K4, -200); frames(4);
-        ok &= gen_set[sel][GS_ALGO] == 0;
+        ok &= gen_style_of(sel) == 0u && gen_set[sel][GS_DENS] == GSTYLE[0].dens;
         gen_defaults();
-        bad += check("1.6 ARP > GEN: the knobs turn DENS, CHORD, EVOLVE, ALGO (0..127) of the selected track", ok);
+        bad += check("1.6 ARP > GEN: the knobs turn DENS, CHORD, EVOLVE (0..127) and STYLE (a style a detent, its knobs loaded) of the selected track", ok);
     }
 
     /* SCL > CHORDS: KNOB 1 the pack (loaded at once), 2 the black key, 3 its action, 4 the strum speed; OCT+ saves a user pack */
