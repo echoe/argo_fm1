@@ -309,5 +309,6 @@ If you have any requests or suggestions, please feel free to let me know!
 
 ## Todo
 - possibly set QUANTIZE off by default? note: to do this, just set P_SQNT to 1 in params.c, then fix tests to expect that
-- continuing to see if opx4 synth can be added ... it has so many variables, it's difficult
+- better generative features
+- take the elektron reverb and delay from MINI-TONE if possible
 - rearchitect to base on new project branching off of felucca, which can then build everywhere instead of just the fm-1. this will probably be argo 2.0 if/when I get there. I would like to get all of the features buttoned down first.
