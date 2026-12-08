@@ -40,7 +40,7 @@ NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Boo
 - Build: [BUILDING.md](BUILDING.md)
 - Projects that this firmware uses:
 - - [Felucca](https://github.com/hugelton/Felucca) (Where it all began, this firmware would not exist at all without it. I literally make releases in sync with the Felucca versions ... when I can/care.)
-- - [Felucca-Engines](https://github.com/hugelton/Felucca-Engines) (the ANALOG, LOFI, TRIO, WHEEL, NOISE and PHASE engines, MIT; still maintained. Argo builds all but NOISE)
+- - [Felucca-Engines](https://github.com/hugelton/Felucca-Engines) (the ANALOG, LOFI, TRIO, WHEEL, NOISE and PHASE engines, MIT; still maintained. Argo builds all but NOISE and WHEEL)
 - - [felucca-bsp](https://github.com/hugelton/felucca-bsp) (the FM-1 hardware layer, MPL-2.0; Felucca, and by extension Argo, builds on it from 1.7.0)
 - - [Mini-tone](https://github.com/eldontyrellcorp/Mini-Tone) (the SWARM, FM-TONE, and WAVETONE engines)
 - - [Jiant](https://github.com/juanjiant-bit/JIANT) (the DRUM-X engine)
@@ -81,38 +81,41 @@ PHYS engine: models ported from DaisySP by Electrosmith and Emilie Gillet (MIT) 
 
 FM6 engine: msfa from Dexed by Google Inc. and Pascal Gauthier (Apache-2.0)
 
+WAVETONE, FMTONE, SWARM all come from Mini-Tone.
+
+The LEAD engine is AI-ported from Synth2, an AI-ified remake of Synth1, with additional assistance from multiple ports that people did after I asked Claude to start this work.
+
+The OP-X4 engine is ported from https://github.com/thomasgregorymarsden-code/Felucca-opx.
+
 M-VAVE and FM-1 are trademarks of their respective owners. Argo is not affiliated with or endorsed by them.
 
 # Changes from Felucca
 
-Argo is built off of Felucca, just with a few tweaks. The 'selling point' features are:
+Argo is built off of Felucca but has many tweaks. The 'selling point' features are:
 
-- Eight sequences per track that you can swap between live, and one sequence chain per track. This was the initial single change.
+- Eight up to 128-step sequences per track that you can swap between live, and one sequence chain per track.
 - Patch swapping per step [only within the same synth engine].
 - A generative sequencer.
 - Greatly expanded and playable chord modes.
-- Different synth engines either from other firmware, or new, based off of the Nord Lead 2 and SH4d rhythm engine.
+- Different, more interesting synth engines.
 - Added tweaks to effects and general usage.
 - No samples.
-
-Pictures of the new features, which may be worth a thousand words:
-
-<img src="docs/pics/patterns.png" width="200" height="200" /> <img src="docs/pics/preset_swap.png" width="200" height="200" /> <img src="docs/pics/generative_arp.png" width="200" height="200" /> <img src="docs/pics/chord.png" width="200" height="200" />  
 
 We'll go through these in order.
 
 ## Sequences within tracks
 
 Each track plays one of eight sequences. A sequence has its own steps, its own length, and its own automation and parameter
-locks (up to 64 records while it is not the one playing). DIV, SWING, GATE, QUANTIZE and the sound engine are set per track and you can't have different settings per sequence for them.
-The page that shows this is at the end of the SEQ menu. The P1 - P4 knobs pick the sequence for each track that is both being played and edited: sequences are listed top-down.
+locks (up to 64 records). DIV, SWING, GATE, QUANTIZE and the sound engine are set per track and you can't have different settings per sequence for them.
+You can have up to 128 steps per sequence and up to 8 chained sequences. These steps are saved lossily: the percentage sign next to the battery icon is to let you know how close you are to filling up the steps within your project.
+The page that shows this 'Sequence' view is at the end of the SEQ menu. The P1 - P4 knobs pick the sequence for each track that is both being played and edited: sequences are listed top-down. (To switch between 
 
 - You can switch sequences either immediately when you change the sequence, or at the end of a sequence. This setting is at **MENU > CONTROL 2 > SEQ SWITCH**.
-- To add or remove sequence chain on a sequence, turn the PRESETS knob. In general the PRESETS knob has been reused when sequences need anoter knob [it's also used for SONG mode]. Turn PRESETS right to add the selected pattern to the chain; turn it left to remove it from the chain. The sequences you chain play one after the other in order. A sequence that is not in a chain loops by itself.
+- To add or remove sequence chain on a sequence, turn the PRESETS knob. In general the PRESETS knob has been reused when sequences need another knob [it's also used for SONG mode]. Turn PRESETS right to add the selected pattern to the chain; turn it left to remove it from the chain. The sequences you chain play one after the other in order. A sequence that is not in a chain loops by itself.
 
-  In the track it shows how many sequences the chain is under the track header (x2, x3, etc). Each sequence in a chain has a dot on its left that shows that it's a part of the chain. The bottom of the screen also shows "CHAIN ON" or "CHAIN OFF" for the selected track when you are on it [using the algorithm knob].
+  A track shows how many sequences the chain is under the track header (/8 is no chain. x2 is a chain of 2. x3 is a chain of 3, etc). Each sequence in a chain has a dot on its left that shows that it's a part of the chain. The bottom of the screen also shows "CHAIN ON" or "CHAIN OFF" for the selected track. You can change the selected track using the algorithm knob; this will also show you notes for the first 16 steps of the selected sequence within that track.
 - To play different sequences in Song Mode, in the song mode ( click GLO ) the PRESETS knob changes the sequence that the selected cell plays. By default it'll play the sequence that the project was saved on, but you can choose any of the sequences within a track for it to play. It will display under the PAT option [knob 3]". The footer says what PRESETS does to hopefully remind you that you can do this. A song holds up to six such chosen sequences ("TOO MANY SEQ" is displayed otherwise) because of space limits. You can always play it in by hand if you need :)
-- SAVE keeps all of a project's sequences, as well as the sequence that is playing at the time you save. Fun fast: this lives in the flash the user sample slots had, it's a lot more data.
+- SAVE keeps all of a project's sequences, as well as the sequence that is playing at the time you save. Fun fact: this lives in the flash the user sample slots had!
 
 ## Preset changing per step
 
@@ -190,7 +193,6 @@ The synths in common with Felucca are:
 - LOFI - low-fidelity chiptune synth
 - VOCAL - simple formant synth
 - TRIO - three-oscillator synth
-- WHEEL - organ
 - PHYS - Braids engines reworked into a physical modeling synth
 
 Synths from other firmwares are:
@@ -204,8 +206,11 @@ From Jiant:
 The unique synths in this firmware are:
 - LEAD - Iconic two-oscillator VA engine, with added sub, FM, and Sync
 - SH-DRUM - Simple two-oscillator drum engine with effects and drum-focused envelopes
+- OPX - four-operator FM, one operator to a knob. This is a modified version of the OPX engine with the hope of having it be more editable.
+
 
 For the synths specific to this firmware I'm also going to break the full controls down.
+
 LEAD controls/features in depth:
   - Two oscillators. The first one has Sine, Saw, Pulse, and Triangle; the second one drops Sine and adds Noise. Adjust pitch and detune as well.
   - Mix amount (from osc1 to osc2), Modulation (sync, ring, or both), and filter saturation.
@@ -226,6 +231,18 @@ SH-TONE controls/features in depth:
   - Drive/Click/Fold/Crush end of chain effects.
   - An ending LP/BP/HP filter.
 
+OPx controls/features in depth:
+  - 8 algorithms and then a user algorithm where you can pick exactly how much each operator feeds into each other operator.
+  - Different MODEs per operator: FM, FILTER FM, Wavefolding, Effect, Bypass, Mute.
+  - Within the modes, different wavetables: SINE, SINE12(lower res), SINE8(lower res), TRI, SAW, SAWHD(higher res), SQUARE, SQRHD, Additive Saw/Square/Triangle, 8 further additive waves, and sample+hold, white, pink, and blue noise.
+  - Effects: Peak and Shelf EQ, Phaser, Short Delay, Comb, Distortion, Drive, DEC, Waveshaper, punch
+  - Pitch, envelope, keytrack, and routing per operator
+  - 3 LFOs
+  - Unique filters: LPF 12, 24, MS-20, Polysix; HPF 12, 24, MS-20; BPF 6, 12
+  - 3 effect slots at the end with the previously-mentioned effects
+  - 12 'Virtual Patch' slots
+  - An 'OP GRID' page that lets you edit things per operator quickly
+
 ## Other changes
 
 ### Argo theme
@@ -238,8 +255,10 @@ You can still change it in the menu, but it's set to page between pages by defau
 
 ### 48 user presets
 
-We've removed the saved patterns from presets in order to have more space to add additional presets. 
-Note: The last 16 presets can't hold FM6 patches. This is due to some weird patch rules with those patches specifically.
+We've removed the saved patterns from presets in order to have more space to add additional presets.
+
+Note: FM6 is limited to 32 patches.
+OP-X is limited to 16 patches.
 
 ### EDIT DEL STEP reminder
 
@@ -273,6 +292,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
 - 1.8.6 - Sequence banks store notes in list format. 128 steps/pattern but it has to be lossy - there's % in the top right that says how filled the patterns are. LEAD engine updates to make the engine more accurate and well laid out. More functional synth1 preset import to LEAD presets. DJFX knob direction bugfix. Argo MIDI advertisement.
 - 1.8.5 - chorus is now juno-style, added comb filter insert effect, added DJFX-style loop mode to FX page, SEQ switch display fix, letting preset swaps be set to AUTO mode and not LOCK
 - 1.8.4 - killing the final instances of web editor and installer saying other synths (hopefully), adding new LEAD synth, tweaking website to use LOOM-8's code where convenient
