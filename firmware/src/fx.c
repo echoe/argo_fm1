@@ -17,10 +17,13 @@ static union {                          /* ROOM's allpasses; SPRING's allpass ch
 static struct {
     uint32_t dly_w, cho_w, cho_ph;
     int32_t cho_dep, cho_ilp, cho_olp[2];   /* the chorus: the delay's swing (Q8 samples, glides), the BBD's input low-pass, the two outputs' */
-    int32_t dly_lp;
+    int32_t dly_lp, dly_acc;             /* the loop's low-pass; HALF: the first sample of the pair being written */
+    uint8_t dly_ph, dly_mode;            /* HALF: 0 / 1 the sample of the pair; the line's mode now (0 full rate, 1 half) */
+    uint8_t dly_init;                    /* dly_cur holds the delay time (from the first block on) */
+    uint32_t dly_cur;                    /* the delay time now, Q8 samples: it glides to TIME (a change of TIME, a tempo that moves) */
     uint16_t comb_i[4], ap_i[2];
     int32_t comb_lp[4];
-    uint8_t rtype;                       /* the reverb model running (G_RTYPE: 0 ROOM, 1 SPRING, 2 HALL) */
+    uint8_t rtype;                       /* the reverb model running (G_RTYPE: 0 ROOM, 1 SPRING, 2 HALL, 3 ELEK) */
     uint16_t sp_w;                       /* SPRING: the loop's write index (SP_MASK) */
     int32_t sp_lp, sp_hp, sp_he, sp_size;   /* .. its loop low-pass, low cut (and its remainder), the loop
                                              * length (Q8, glides) */
@@ -231,13 +234,21 @@ static uint32_t div_samples(uint32_t div)
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
-/* the delay's TIME (params.c N_DTIME): N_DIV's ten (div_samples), then 1.5.1's dotted 1/8D 1/16D 1/4D (10, 11, 12: 3/4,
- * 3/8, 3/2 of a quarter); at most DLY_LEN - 1 samples (1.486 s): 1/4D clamps at 60 BPM and below (1/2 below 81) */
-static const uint8_t DIV_DOT[3] = {2, 3, 1};           /* 3 quarters >> this */
+/* G_DTIME (params.c N_DTIME): 0..9 the note values (div_samples), 10 1/8D, 11 1/16D, 12 1/4D (1.5.1), 13 1/32D, 14 1/2D, 15 1/1D (1.8.8;
+ * 1.5 x the note), from 16 milliseconds (v - 15). At most DLY_LEN - 1 samples (1.486 s): 1/4D clamps at 60 BPM and below, 1/2 below 81,
+ * a ping-pong's two times have to fit it too (below) */
+static uint32_t dtime_samples(uint32_t v)
+{
+    static const uint8_t DOT[6] = {1, 2, 0, 3, 6, 7};    /* the note values the dotted ones are 1.5 x of: 1/8 1/16 1/4 1/32 1/2 1/1 */
+    uint32_t s;
+    if (v >= 16u)
+        return (v - 15u) * (uint32_t)FS / 1000u;
+    s = div_samples(v >= 10u ? DOT[v - 10u] : v);
+    return v >= 10u ? s + (s >> 1) : s;
+}
 static uint32_t delay_samples(void)
 {
-    uint32_t d = (uint32_t)song.g[G_DTIME];
-    uint32_t s = d - 10u < 3u ? (beat_samples() * 3u) >> DIV_DOT[d - 10u] : div_samples(d);
+    uint32_t s = dtime_samples((uint32_t)song.g[G_DTIME]);
     return s < 16u ? 16u : s >= DLY_LEN ? DLY_LEN - 1u : s;
 }
 
@@ -490,6 +501,152 @@ static __attribute__((noinline)) void rev_hall(const int32_t *rev_in, int32_t *o
     hl.side = 1;
 }
 
+/* ELEK (G_RTYPE 3): a reverb in the manner of the Elektron send reverbs (Digitone, Syntakt: PRE, DEC, FRQ, GAIN, HPF,
+ * LPF, VOL), as their manuals describe it; Felucca's own implementation. A feedback delay network of eight lines
+ * (mutually prime lengths, 27 .. 69 ms) mixed by a Hadamard matrix, at half the rate (22.05 kHz) like HALL, in front
+ * of it the send's high-pass (HPF) and low-pass (LPF), the pre-delay (PRE, up to 190 ms, in ROOM's comb buffer) and
+ * two allpass diffusers. DEC is the reverb time (RT60: every line's gain is set from its length, the decay is the
+ * same at every frequency); 127 is infinite. In every line's loop the high band above FRQ is scaled by GAIN (a high
+ * shelf in the feedback: 127 leaves it, 0 takes it out of the tail at each pass), the way to a bright or a dark room.
+ * VOL is the return. The stereo is HALL's (left and right sums of the lines, the difference in rev_side).
+ * The values (rvx_p; MENU > FX > ELEK REV pages) are the sound's of the device, kept with the settings, not the project. */
+#define EK_NL 8u
+#define EK_NC (CTL / 2u)
+#define EK_PRE_N (sizeof rev_comb / 2u)
+#define EK_OUT 3                         /* the outputs' gain, to the level of HALL's tail at VOL 100 */
+static const uint16_t EK_LEN[EK_NL] = {601, 727, 859, 997, 1129, 1259, 1399, 1523};   /* half-rate samples */
+static const uint16_t EK_AP[2] = {113, 241};
+static const int8_t EK_SGN[EK_NL] = {1, 1, -1, 1, -1, -1, 1, -1};
+_Static_assert(601 + 727 + 859 + 997 + 1129 + 1259 + 1399 + 1523 == 8494, "ELEK's lines");
+_Static_assert(113 + 241 <= sizeof rev_u.ap / 2u && 190u * 22u + 2u <= sizeof rev_comb / 2u, "ELEK in ROOM's buffers");
+static int16_t ek_line[8494] __attribute__((section(".pool")));
+static struct {                          /* ELEK's state (in the pool) */
+    uint16_t i[EK_NL], d[2], pi;         /* the lines', diffusers' and pre-delay's write indices */
+    int32_t hp, lp, sh[EK_NL], x, m, s;  /* the input high-pass and low-pass, the lines' shelves, the send's last sample, the last mid and side */
+    int32_t hpe, lpe, she[EK_NL];        /* the one-poles' steps' remainders (Q15): no offset is left in a loop */
+    int16_t g[EK_NL];                    /* the lines' gains / sqrt(8), Q15 */
+    int16_t dec;                         /* DEC + 1 the gains are for, 0 none yet */
+} ek __attribute__((section(".pool")));
+
+/* 2^-y of y Q16 (y >= 0), Q15 */
+static int32_t ek_pow2m(uint32_t y)
+{
+    int32_t f = (int32_t)(y & 0xFFFFu) >> 1, f2 = (f * f) >> 15, f3 = (f2 * f) >> 15, f4 = (f3 * f) >> 15, p;
+    uint32_t ip = y >> 16;
+    p = 32768 - ((22713 * f) >> 15) + ((7872 * f2) >> 15) - ((1819 * f3) >> 15) + ((315 * f4) >> 15);
+    return ip >= 16u ? 0 : p >> ip;
+}
+/* the gain of a line of len samples (half rate) for a reverb time of rt ms: 60 dB down in rt, Q15 */
+static int32_t ek_gain(uint32_t len, uint32_t rt)
+{
+    uint32_t x = len * 2566u / (rt >> 3);                  /* 6.9078 len / (22.05 rt), Q16: 20532 len / rt (ms) = 2566 len / (rt / 8) */
+    if (x > 524288u)
+        return 0;
+    return ek_pow2m(((x >> 2) * 23637u) >> 12);           /* e^-x = 2^-(x log2 e) */
+}
+static void ek_gains(int32_t dec)
+{
+    uint32_t k, rt = dec >= 127 ? 0u : TIME_MS_X10[dec < 0 ? 0 : dec] / 10u;
+    if (rt && rt < 100u)
+        rt = 100u;
+    for (k = 0; k < EK_NL; k++) {
+        int32_t g = rt ? ek_gain(EK_LEN[k], rt) : 32768;
+        ek.g[k] = (int16_t)((g * 11585 + 16384) >> 15);   /* x 1 / sqrt(8): the Hadamard matrix's norm */
+    }
+    ek.dec = (int16_t)(dec + 1);
+}
+static inline int32_t ek_coef(uint32_t hz)                /* a one-pole's coefficient at half rate, Q15 */
+{
+    uint32_t c = hz * 9337u / 1000u;
+    return (int32_t)(c > 30000u ? 30000u : c);
+}
+static inline int32_t ek_r(int32_t a, int32_t b) { return (a * b + 16384) >> 15; }   /* rounded: no drift in the loops */
+/* the loops' gains: rounded as ek_r while the signal is large, towards zero below EK_DEAD (about -96 dB of full scale: no bias, and never
+ * more than the exact product). In a loop whose gain is below 1 the small values then only fall, so the tail ends in silence where rounding alone
+ * left a limit cycle (a few LSB circulating for ever, heard as noise after the reverb had finished); above it the reverb time stays exact */
+#define EK_DEAD 4
+static inline int32_t ek_z(int32_t a, int32_t b)
+{
+    int32_t p = a * b;
+    return (a < EK_DEAD && a > -EK_DEAD) ? p / 32768 : (p + 16384) >> 15;
+}
+/* a one-pole step towards x with the remainder kept (c at most 30000: the product fits): the state ends exactly on a
+ * constant input, so a quiet loop holds no offset that the reverb would then keep */
+static inline int32_t ek_lp(int32_t *st, int32_t *rem, int32_t x, int32_t c)
+{
+    int32_t v = (x - *st) * c + *rem;
+    *st += v >> 15;
+    *rem = v & 32767;
+    return *st;
+}
+
+static __attribute__((noinline)) void rev_elek(const int32_t *rev_in, int32_t *out, uint32_t n)
+{
+    int16_t *pre = rev_comb;
+    uint32_t i, k, prs = (uint32_t)rvx_p[RV_PRE] * 22u;
+    int32_t hpc = ek_coef(CUTOFF_HZ[rvx_p[RV_HPF] & 127]), lpc = ek_coef(CUTOFF_HZ[rvx_p[RV_LPF] & 127]);
+    int32_t shc = ek_coef(CUTOFF_HZ[rvx_p[RV_FRQ] & 127]), shg = rvx_p[RV_GAIN] * 258, vol = rvx_p[RV_VOL] * 258;
+    int32_t xp = ek.x, mp = ek.m, sp = ek.s, inf = rvx_p[RV_DEC] >= 127;
+    (void)n;
+    if (prs > EK_PRE_N - 2u)
+        prs = EK_PRE_N - 2u;
+    if (ek.dec != rvx_p[RV_DEC] + 1)
+        ek_gains(rvx_p[RV_DEC]);
+    for (i = 0; i < EK_NC; i++) {
+        int32_t x = (xp + 2 * rev_in[2u * i] + rev_in[2u * i + 1u]) >> 2, y[EK_NL], f[EK_NL], l, r, mm, ss;
+        int32_t a0, a1, a2, a3, a4, a5, a6, a7, b0, b1, b2, b3, b4, b5, b6, b7;
+        uint32_t rd, q;
+        int16_t *ln = ek_line, *ap = rev_ap;
+        xp = rev_in[2u * i + 1u];
+        x = mulq15(clamp(x, -262143, 262143), 2580);      /* (as HALL's send) */
+        x -= ek_lp(&ek.hp, &ek.hpe, x, hpc);              /* HPF */
+        x = ek_lp(&ek.lp, &ek.lpe, x, lpc);               /* LPF */
+        pre[ek.pi] = (int16_t)clamp(x, -32768, 32767);    /* PRE */
+        rd = ek.pi >= prs ? ek.pi - prs : ek.pi + (uint32_t)EK_PRE_N - prs;
+        x = pre[rd];
+        ek.pi = (uint16_t)(ek.pi + 1u == EK_PRE_N ? 0u : ek.pi + 1u);
+        for (k = 0; k < 2u; k++) {                        /* the diffusers: allpass, g 0.6 */
+            int32_t dd = ap[ek.d[k]], v = x - ek_z(dd, 19661);
+            ap[ek.d[k]] = (int16_t)clamp(v, -32768, 32767);
+            x = dd + ek_z(v, 19661);
+            ek.d[k] = (uint16_t)(ek.d[k] + 1u == EK_AP[k] ? 0u : ek.d[k] + 1u);
+            ap += EK_AP[k];
+        }
+        for (k = 0; k < EK_NL; k++) {                     /* the lines' ends, the shelf in each loop (GAIN above FRQ) */
+            int32_t raw = ln[ek.i[k]], lo = ek_lp(&ek.sh[k], &ek.she[k], raw, shc), v;
+            v = lo + ek_z(raw - lo, shg);                   /* the low band, and the high one scaled by GAIN */
+            y[k] = v;
+            f[k] = inf ? ek_r(v, ek.g[k]) : ek_z(v, ek.g[k]);   /* (INF: rounded, it holds) */
+            q = k;
+            ln += EK_LEN[q];
+        }
+        a0 = f[0] + f[1], a1 = f[0] - f[1], a2 = f[2] + f[3], a3 = f[2] - f[3];     /* the Hadamard matrix */
+        a4 = f[4] + f[5], a5 = f[4] - f[5], a6 = f[6] + f[7], a7 = f[6] - f[7];
+        b0 = a0 + a2, b1 = a1 + a3, b2 = a0 - a2, b3 = a1 - a3;
+        b4 = a4 + a6, b5 = a5 + a7, b6 = a4 - a6, b7 = a5 - a7;
+        f[0] = b0 + b4, f[1] = b1 + b5, f[2] = b2 + b6, f[3] = b3 + b7;
+        f[4] = b0 - b4, f[5] = b1 - b5, f[6] = b2 - b6, f[7] = b3 - b7;
+        ln = ek_line;
+        for (k = 0; k < EK_NL; k++) {                     /* back into the lines, the send with it */
+            ln[ek.i[k]] = (int16_t)clamp(f[k] + EK_SGN[k] * x, -32768, 32767);
+            ek.i[k] = (uint16_t)(ek.i[k] + 1u == EK_LEN[k] ? 0u : ek.i[k] + 1u);
+            ln += EK_LEN[k];
+        }
+        l = y[0] + y[3] + y[4] - y[7];                    /* the outputs: HALL's sums */
+        r = y[1] + y[2] + y[5] + y[6];
+        mm = mulq15((l + r) * EK_OUT, vol);
+        ss = mulq15((l - r) * EK_OUT, vol);
+        out[2u * i] += (mp + mm) >> 1;                    /* back to 44.1 kHz, between samples */
+        out[2u * i + 1u] += mm;
+        rev_side[2u * i] = (sp + ss) >> 1;
+        rev_side[2u * i + 1u] = ss;
+        mp = mm;
+        sp = ss;
+    }
+    ek.x = xp, ek.m = mp, ek.s = sp;
+    hl.side = 1;
+}
+
 /* the reverb's buffers and states to silence (the model changed) */
 static void rev_clear(void)
 {
@@ -504,6 +661,12 @@ static void rev_clear(void)
         hl.lp[i] = hl.le[i] = 0;
     fx.sp_lp = fx.sp_hp = fx.sp_he = 0;
     hl.x = hl.m = hl.s = hl.hp = hl.he = 0;
+    for (i = 0; i < sizeof ek_line / 2u; i++)
+        ek_line[i] = 0;
+    for (i = 0; i < EK_NL; i++)
+        ek.sh[i] = ek.she[i] = 0;
+    ek.hp = ek.lp = ek.hpe = ek.lpe = ek.x = ek.m = ek.s = 0;
+    ek.pi = ek.d[0] = ek.d[1] = 0;
 }
 
 #if FELUCCA_CPU2
@@ -542,7 +705,9 @@ static __attribute__((noinline)) void rev_switch(const int32_t *rev_in, int32_t 
     uint32_t i;
     for (i = 0; i < n; i++)
         t[i] = 0;
-    if (fx.rtype == 2u)
+    if (fx.rtype == 3u)
+        rev_elek(rev_in, t, n);
+    else if (fx.rtype == 2u)
         rev_hall(rev_in, t, n);
     else if (fx.rtype)
         rev_spring(rev_in, t, n);
@@ -581,13 +746,55 @@ static __attribute__((noinline)) void cho_side_mix(int32_t *l, int32_t *r, uint3
     }
 }
 
-/* process the three buses for one block; sends in, wet stereo-equal out (the chorus's difference in cho_sd) */
+/* The delay is a ping-pong (stereo): the line is a loop of two delay times, read at one (the left echo) and at two (the
+ * right echo, which is what goes back into the line), so the repeats go left, right, left, right. Each repeat is
+ * FDBK quieter than the one before (the loop's gain is FDBK squared, the right echo is weighted FDBK), COLR darkens
+ * the loop as before. The echoes' mono sum goes on the wet bus and their difference (dly_sd) is added to the left and
+ * taken from the right in mix_block, as HALL's is. Two delay times have to fit the line (1.49 s: up to 0.74 s, 1/4
+ * from 81 BPM): a longer time plays as it always did, one tap, mono. */
+static int32_t dly_sd[CTL];
+static uint8_t dly_st;                   /* the block's dly_sd is valid (mix_block adds it) */
+/* MENU > AUDIO > PING PONG (default ON; OFF: the delay is the old mono one) and DLY HALF (default OFF; ON: the line holds
+ * the delay at half the sample rate, 22.05 kHz, for twice the time in the same memory: two delay times always fit, so
+ * the ping-pong works at every TIME; the echoes lose their highs above ~10 kHz). menu_items.c sets them; a change of
+ * HALF clears the line (its contents mean something else) */
+static volatile uint8_t fx_dly_pp = 1, fx_dly_half;
+/* the half-rate line's sample at full-rate time q (an odd q: between two entries) */
+static inline int32_t dly_tap_h(uint32_t q)
+{
+    uint32_t h = q >> 1;
+    int32_t a = dly_buf[h & (DLY_LEN - 1u)];
+    return (q & 1u) ? (a + dly_buf[(h + 1u) & (DLY_LEN - 1u)]) >> 1 : a;
+}
+
+/* a tap d samples and f / 256 of one behind the write point w (linear between the two samples; f 0: the sample itself) */
+static inline int32_t dly_tap_f(uint32_t w, uint32_t d, uint32_t f)
+{
+    int32_t a = dly_buf[(w - d) & (DLY_LEN - 1u)], b;
+    if (!f)
+        return a;
+    b = dly_buf[(w - d - 1u) & (DLY_LEN - 1u)];
+    return a + (((b - a) * (int32_t)f) >> 8);
+}
+static inline int32_t dly_tap_hf(uint32_t q, uint32_t d, uint32_t f)       /* the same on the half-rate line (q: full-rate time) */
+{
+    int32_t a = dly_tap_h(q - d), b;
+    if (!f)
+        return a;
+    b = dly_tap_h(q - d - 1u);
+    return a + (((b - a) * (int32_t)f) >> 8);
+}
+#define DLY_SLEW (8 << 8)                /* the delay time moves at most 8 samples a block (1/4 of a sample a sample: a tape's glide) */
+
+/* process the three buses for one block; sends in, wet stereo-equal out (the chorus's difference in cho_sd, the delay's in dly_sd) */
 static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet,
                      uint32_t n)
 {
-    uint32_t i, dl = delay_samples();
+    uint32_t i, dl, dlf, dl2, dlf2, tgt = delay_samples() << 8;
     int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240;
     int32_t dmix = song.g[G_DMIX] * 258;
+    uint32_t half = fx_dly_half != 0u, pp;
+    int32_t col2;
     uint32_t cmode = (uint32_t)clamp(song.g[G_CRATE], 0, 127) * 3u >> 7, cinc = CHO_INC[cmode];
     int32_t cdep = CHO_SWING[cmode] * clamp(song.g[G_CDEPTH], 0, 127) / 64, rt;
     if (cdep > 140 * 256)
@@ -595,8 +802,30 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     if (pf.ew1 && fb < THR_FB)
         fb += mulq16(THR_FB - fb, (uint32_t)pf.ew1 << 1);   /* ECHO THROW (perform.c): more feedback while held, 0.7
                                                              * at most (the loop's gain below 1: it never runs away) */
+    if (half != fx.dly_mode) {                          /* the line's contents are the other mode's: start it clean */
+        memset(dly_buf, 0, sizeof dly_buf);
+        fx.dly_w = 0;
+        fx.dly_lp = fx.dly_acc = 0;
+        fx.dly_ph = 0;
+        fx.dly_mode = (uint8_t)half;
+        fx.dly_init = 0;
+    }
+    if (!fx.dly_init) {                                 /* the first block: the time itself */
+        fx.dly_cur = tgt;
+        fx.dly_init = 1;
+    } else {                                            /* then it glides to TIME (clicks otherwise at every step of a knob) */
+        int32_t dd = (int32_t)tgt - (int32_t)fx.dly_cur;
+        fx.dly_cur = (uint32_t)((int32_t)fx.dly_cur + clamp(dd, -DLY_SLEW, DLY_SLEW));
+    }
+    dl = fx.dly_cur >> 8;
+    dlf = fx.dly_cur & 255u;
+    dl2 = (fx.dly_cur * 2u) >> 8;
+    dlf2 = (fx.dly_cur * 2u) & 255u;
+    pp = fx_dly_pp && (half || dl * 2u < DLY_LEN);
+    col2 = col + col - mulq15(col, col);                /* the same cutoff at half the rate */
+    dly_st = (uint8_t)pp;
     for (i = 0; i < n; i++) {
-        int32_t y = 0, x;
+        int32_t y = 0;
         /* chorus: the Juno's (above) */
         {
             int32_t tri, off, yl, yr;
@@ -614,20 +843,50 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
             cho_sd[i] = (fx.cho_olp[0] - fx.cho_olp[1]) >> 1;
             fx.cho_w++;
         }
-        /* delay with a low-passed feedback */
-        x = dly_buf[(fx.dly_w - dl) & (DLY_LEN - 1u)];
-        fx.dly_lp += mulq15(x - fx.dly_lp, col);
-        dly_buf[fx.dly_w & (DLY_LEN - 1u)] =
-            (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
-        fx.dly_w++;
-        y += mulq15(x << 1, dmix);
+        /* delay with a low-passed feedback: ping-pong (left echo at 1 x, right echo at 2 x, which feeds back), or one tap */
+        {
+            int32_t t1, t2 = 0, fbx, el, er;
+            if (half) {
+                uint32_t q = 2u * fx.dly_w + fx.dly_ph;
+                t1 = dly_tap_hf(q, dl, dlf);
+                if (pp)
+                    t2 = dly_tap_hf(q, dl2, dlf2);
+            } else {
+                t1 = dly_tap_f(fx.dly_w, dl, dlf);
+                if (pp)
+                    t2 = dly_tap_f(fx.dly_w, dl2, dlf2);
+            }
+            fbx = pp ? t2 : t1;
+            if (!half || fx.dly_ph) {                   /* a sample (or a pair of them: HALF) goes into the line */
+                int32_t in = half ? (fx.dly_acc + dly_in[i]) >> 2 : dly_in[i] >> 1, g;
+                fx.dly_lp += mulq15(fbx - fx.dly_lp, half ? col2 : col);
+                g = pp ? mulq15(mulq15(fx.dly_lp, fb), fb) : mulq15(fx.dly_lp, fb);
+                dly_buf[fx.dly_w & (DLY_LEN - 1u)] = (int16_t)clamp(in + g, -32768, 32767);
+                fx.dly_w++;
+                fx.dly_ph = 0;
+                fx.dly_acc = 0;
+            } else {
+                fx.dly_acc = dly_in[i];
+                fx.dly_ph = 1;
+            }
+            el = mulq15(t1 << 1, dmix);
+            if (pp) {
+                er = mulq15(mulq15(t2 << 1, dmix), fb);
+                y += (el + er) >> 1;
+                dly_sd[i] = (el - er) >> 1;
+            } else {
+                y += el;
+            }
+        }
         wet[i] = y;
     }
     rt = song.g[G_RTYPE];
-    rt = rt == 1 || rt == 2 ? rt : 0;
+    rt = rt >= 1 && rt <= 3 ? rt : 0;
     hl.side = 0;
     if (rt != fx.rtype)
         rev_switch(rev_in, wet, n, rt);
+    else if (rt == 3)
+        rev_elek(rev_in, wet, n);
     else if (rt == 2)
         rev_hall(rev_in, wet, n);
     else if (rt)
@@ -644,6 +903,15 @@ static __attribute__((noinline)) void rev_side_mix(int32_t *l, int32_t *r, uint3
     for (i = 0; i < n; i++) {
         l[i] += rev_side[i];
         r[i] -= rev_side[i];
+    }
+}
+
+static __attribute__((noinline)) void dly_side_mix(int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        l[i] += dly_sd[i];
+        r[i] -= dly_sd[i];
     }
 }
 
@@ -1334,6 +1602,8 @@ static void mix_block(int32_t *out, uint32_t n)
     if (hl.side)
         rev_side_mix(mix_l, mix_r, n);                  /* HALL: stereo */
     cho_side_mix(mix_l, mix_r, n);                      /* (Argo: the chorus is, too) */
+    if (dly_st)
+        dly_side_mix(mix_l, mix_r, n);                  /* the ping-pong delay (Mini-Tone) */
     if (scope_mix)
         scope_take_mix(n);
     if (perf) {

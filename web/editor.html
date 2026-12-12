@@ -418,7 +418,16 @@ const OPX = { TARGET: { TRACK: 0, FACTORY: 1, USER: 2 } };
 const PUSH = new Set([CMD.CHANGED, CMD.RELOAD, CMD.STEP_CHANGED, CMD.TRACK_CHANGED]);
 /* user preset bank: name 1..12 printable ASCII, a 16-step pattern of (note, flags 1 acc 2 slide 4 tie) */
 const UP = { NAME_MAX: 12, PAT: 16, LIST_MAX: 16 };
-const F = { INT: 0, PCT: 1, BIPCT: 2, TIME: 3, LFOHZ: 4, CUTOFF: 5, DB: 6, SEMI: 7, ENUM: 8, BPM: 9, NOTE: 10, ONOFF: 11, OCT: 12, STEPS: 13 };
+const F = { INT: 0, PCT: 1, BIPCT: 2, TIME: 3, LFOHZ: 4, CUTOFF: 5, DB: 6, SEMI: 7, ENUM: 8, BPM: 9, NOTE: 10, ONOFF: 11, OCT: 12, STEPS: 13, REVDEC: 14, DTIME: 15 };
+/* The delay's TIME (G_DTIME, params.c F_DTIME; Mini-Tone's, with Argo's stored ids): 0..9 the note values of the DIV list, 10 1/8D, 11 1/16D,
+   12 1/4D (1.5.1), 13 1/32D, 14 1/2D, 15 1/1D (1.8.8), from 16 milliseconds (v - 15 ms, 1..1486). The knob and this editor's slider go
+   longest first through the 16 note values (DTIME.order), then on into the milliseconds; the value stays what the protocol carries */
+const DTIME = {
+  names: ["1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR", "1/8D", "1/16D", "1/4D", "1/32D", "1/2D", "1/1D"],
+  order: [9, 8, 15, 7, 14, 6, 12, 0, 10, 1, 11, 4, 2, 13, 5, 3],
+};
+const dtimeRank = (v) => (v < DTIME.order.length ? Math.max(0, DTIME.order.indexOf(v)) : v);   /* the slider's place of a value */
+const dtimeValue = (r) => (r < DTIME.order.length ? DTIME.order[Math.max(0, r)] : r);
 
 const v14enc = (v) => { const u = Math.max(-8192, Math.min(8191, Math.round(v))) + 8192; return [u & 0x7F, (u >> 7) & 0x7F]; };
 const v14dec = (lo, hi) => (lo | (hi << 7)) - 8192;
@@ -867,6 +876,10 @@ function fmtValue(d, v) {
     case F.NOTE: return [NOTE_NAMES[((v % 12) + 12) % 12], ""];
     case F.ONOFF: return [v ? "ON" : "OFF", ""];
     case F.STEPS: return [String(v), "STEP"];
+    case F.DTIME:
+      if (v < DTIME.names.length) return [DTIME.names[Math.max(0, v)], ""];
+      return v - 15 < 1000 ? [String(v - 15), "ms"] : [(Math.trunc((v - 15) / 10) / 100).toFixed(2), "s"];
+    case F.REVDEC: return v >= 127 ? ["INF", ""] : [String(v), d.unit || ""];
     default: return [String(v), d.unit || ""];
   }
 }
@@ -2113,14 +2126,14 @@ function makeMockDevice(opt = {}) {
   ];
   const GP = [
     D("BPM", F.BPM, 40, 240, 120), D("SWG", F.PCT, 0, 100, 0), E("CLK", ["INT", "USB", "TRS"], 0), D("TUNE", F.INT, -50, 50, 0),
-    E("TIME", [...NDIV, "1/8D", "1/16D", "1/4D"], 1), D("FDBK", F.PCT, 0, 120, 60), D("COLR", F.PCT, 0, 127, 70), D("MIX", F.PCT, 0, 127, 90),
+    D("TIME", F.DTIME, 0, 1501, 1), D("FDBK", F.PCT, 0, 120, 60), D("COLR", F.PCT, 0, 127, 70), D("MIX", F.PCT, 0, 127, 90),
     D("SIZE", F.PCT, 0, 127, 90), D("DAMP", F.PCT, 0, 127, 60), D("RATE", F.INT, 0, 127, 64), D("DEPTH", F.PCT, 0, 127, 60),
     E("MIDI", ["USB", "TRS"], 0), E("SYNC", NDASH, 0), E("ROUT", ["CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16", "TRACK"], 0), D("CPU", F.INT, 0, 0, 0),
     D("SLOT", F.INT, 1, 4, 1), E("NAME", NDASH, 0), E("LOAD", NGO, 0), E("SAVE", NGO, 0),
     E("ENG", ["ANALOG", "-", "PHASE", "LOFI", "-", "VOICE", "TRIO", "OPX",
       "-", "PHYS", "DRUM", "LEAD", "FM6", "-", "SHDRUM", "SWARM", "FMTONE", "WAVETONE"], 0), E("SET", NGO, 0),
     E("CLRSQ", NGO, 0), E("INIT", NGO, 0),
-    E("TYPE", ["ROOM", "SPRING", "HALL"], 2),       /* G_RTYPE (id 24, was G_DRCH): the reverb's model (HALL: 1.2) */
+    E("TYPE", ["ROOM", "SPRING", "HALL", "ELEK"], 2),       /* G_RTYPE (id 24, was G_DRCH): the reverb's model (HALL: 1.2, ELEK: Mini-Tone) */
     D("-", F.INT, 0, 0, 0), D("-", F.INT, 0, 0, 0),   /* G_DRLVL, G_DRREV: inert since 1.0 */
   ];
   const NONE = D("-", F.INT, 0, 0, 0);
@@ -3693,14 +3706,16 @@ function paramRow(s, id) {
     input.addEventListener("change", () => userSet(s, id, +input.value, true));
   } else {
     input = el("input", { type: "range", min: d.min, max: d.max, step: 1 });
+    /* (the delay TIME's slider runs over the shown order, not the stored values) */
+    const toV = d.fmt === F.DTIME ? dtimeValue : (x) => x;
     input.addEventListener("pointerdown", () => { dragging = k; });
-    input.addEventListener("input", () => userSet(s, id, +input.value, false));
-    input.addEventListener("change", () => userSet(s, id, +input.value, true));
-    input.addEventListener("dblclick", () => { input.value = d.def; userSet(s, id, d.def, true); });
+    input.addEventListener("input", () => userSet(s, id, toV(+input.value), false));
+    input.addEventListener("change", () => userSet(s, id, toV(+input.value), true));
+    input.addEventListener("dblclick", () => { input.value = d.fmt === F.DTIME ? dtimeRank(d.def) : d.def; userSet(s, id, d.def, true); });
     /* fine adjust: wheel over the focused slider, Shift+arrows in steps of 10 (plain arrows are native) */
     const nudge = (dv) => {
       const nv = Math.max(d.min, Math.min(d.max, +input.value + dv));
-      if (nv !== +input.value) { input.value = String(nv); userSet(s, id, nv, true); }
+      if (nv !== +input.value) { input.value = String(nv); userSet(s, id, toV(nv), true); }
     };
     let acc = 0;
     input.addEventListener("wheel", (e) => {
@@ -3730,7 +3745,7 @@ function showValue(k, v, force) {
   if (!c || v == null) return;
   const [txt0, unit] = fmtValue(c.desc, v), txt = modDst(c.desc, txt0);
   c.out.textContent = unit ? `${txt} ${unit}` : txt;
-  if (force || !touched(k)) c.input.value = String(v);
+  if (force || !touched(k)) c.input.value = String(c.desc.fmt === F.DTIME ? dtimeRank(v) : v);
 }
 /* the user is working on this control: polling and pushes must not move it */
 function touched(k) {

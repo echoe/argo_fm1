@@ -174,7 +174,8 @@ static int32_t roll_text(uint32_t k, int32_t x, int32_t y, const char *s, uint16
 #define HEAD_REC_X 20                                  /* the REC mark's cell (ink 23..33), after the slot letter if any */
 #define HEAD_SLOT_X 23                                 /* the slot letter's pen (ui_draw.c head_slot) */
 #define HEAD_BAT_X 214                                 /* the battery's cell */
-#define HEAD_GRP_R 208                                 /* the octave / song row ends here (1.9: left of the sequence memory, when that shows) */
+#define HEAD_GRP_R 208                                 /* the octave / song row ends here (left of the battery) */
+#define HEAD_USE_GAP 18                                /* the sequence memory's %: this far after the REC mark's cell (rx), on the left */
 static int32_t head_gr = HEAD_GRP_R;
 #define HEAD_MSG_W 166                                 /* a message centred on x 120: 37..203 (after the REC mark) */
 #define HEAD_GAP 4                                     /* ink to ink: the metronome -> the BPM -> the lock */
@@ -421,15 +422,14 @@ static void draw_head(void)
         head_msg(-1, HEAD_MSG_W);
     }
     head_gr = HEAD_GRP_R;
-    if (use && !(msg && centre)) {                     /* "37%": the fuller of the sequence memory and a track's flash object (95 on: the warning's colour) */
+    if (use && !msg) {                                 /* "37%": the fuller of the sequence memory and a track's flash object (95 on: the warning's colour).
+                                                        * On the left, after the track, the slot letter and the REC mark (a message is centred over that
+                                                        * room from x 37, so it hides the figure) */
         char u[6];
-        int32_t w;
         fmt_int(u, (int32_t)use);
         str_cpy(u + str_len(u), "%", 2);
-        w = text_w(&AF_S, u);
         GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
-        (void)cv_text(HEAD_GRP_R + 2 - w, HEAD_SY, &AF_S, u, use >= 95u ? T_WARN : T_MID);
-        head_gr = HEAD_GRP_R - w - 5;
+        (void)cv_text(rx + HEAD_USE_GAP, HEAD_SY, &AF_S, u, use >= 95u ? T_WARN : T_MID);
     }
     if (!msg && (chain.running || song.octave))
         head_group();

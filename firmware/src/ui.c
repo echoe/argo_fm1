@@ -105,6 +105,8 @@ static uint32_t sel_mode(void) { return ((ui_prefs2 >> 4) & 1u) | ((ui_prefs2 >>
 #define ui_prefs3 (favorites.factory[15][13])
 #define PREF_Y 0xFF000000u
 #define PREF_SEQ_END (0x01u << 24)
+#define PREF_DLY_PP_OFF (0x02u << 24)      /* MENU > AUDIO > PING PONG OFF: the delay is the old mono one (fx.c; default ON, Mini-Tone) */
+#define PREF_DLY_HALF (0x04u << 24)        /* MENU > AUDIO > DLY HALF ON: the delay line at half the sample rate: twice the time (fx.c) */
 /* 1.3 (Discussions #112, #134): MENU > DISPLAY > HOME, what the HOME page shows under its four cards: 0 SCOPE (the
  * oscilloscope, as before), 1 TRACKS (the four tracks as rows: ui_graph.c draw_home_tracks), 2 LEVELS (1.5, #134: the
  * rows of TRACKS, and KNOB 1..4 the LEVEL of T1..T4 in place of the engine's four: home_param). A byte of its own no
@@ -149,7 +151,7 @@ static uint8_t sync_reload;                  /* engine / preset / project / user
 
 #define ACC T_THEME                /* values, curves */
 #define VAL(c) ((c) == ui.hot_col && ui.hot_t ? T_ACCENT : T_THEME)   /* the knob just turned: accent */
-#define RATIO(d, v) ((d)->max > (d)->min ? ((int32_t)(v) - (d)->min) * 1000 / ((d)->max - (d)->min) : -1)
+#define RATIO(d, v) ((d)->fmt == F_DTIME ? dtime_ratio((int32_t)(v)) : (d)->max > (d)->min ? ((int32_t)(v) - (d)->min) * 1000 / ((d)->max - (d)->min) : -1)
 /* layout: header 0..24, four cards 28..72 (57 px at x 3 + 59 c),
  * the panel 76..198 (a SURF area; the graphs live in it), footer 202..240; BG between them */
 #define Y_HEAD 0
@@ -441,6 +443,8 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
+    if (PAGES[i].scope == SC_REVX)                    /* the ELEK reverb's pages: with REVERB TYPE ELEK (Mini-Tone) */
+        return song.g[G_RTYPE] == 3;
     if (PAGES[i].own)                                 /* an engine's own page (SWARM, FMTONE: params.c) */
         return TSEL->eng_req % NENGINES == (uint32_t)PAGES[i].own - 1u;
 #if FELUCCA_SHDRUM

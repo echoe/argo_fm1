@@ -1234,6 +1234,14 @@ static void edit_param(uint32_t slot, int32_t steps)
         mod_ui_slot = (uint8_t)clamp((int32_t)mod_ui_slot + (steps > 0 ? 1 : -1), 0, 3);
         return;
     }
+    if (pg->scope == SC_REVX) {                           /* the ELEK reverb: its own values, kept with the settings */
+        d = page_desc(pg, slot, &vp);
+        if (d && vp) {
+            *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + slot, steps, d->max - d->min));
+            settings_save();
+        }
+        return;
+    }
     d = page_desc(pg, slot, &vp);
     if (!d || !vp || d->max == d->min)
         return;
@@ -1725,6 +1733,8 @@ static void ui_input(void)
     fx_map_sync();                                      /* (the FX layer's key map: ui_layer.c, a settings load too) */
     fx_usb_fixed = (ui_prefs & PREF_USB_FIXED) != 0u;   /* (MENU > USB LEVEL: fx.c, audio.c) */
     scope_mix = (ui_prefs2 & (PREF_SCOPE_MIX >> 16)) != 0u;   /* (MENU > SCOPE: fx.c, audio.c) */
+    fx_dly_pp = (ui_prefs3 & (PREF_DLY_PP_OFF >> 24)) == 0u;   /* (MENU > PING PONG, DLY HALF: fx.c; a settings load sets them too) */
+    fx_dly_half = (ui_prefs3 & (PREF_DLY_HALF >> 24)) != 0u;
     rp_apply();                                         /* (MENU > CLICK, CLICK LEVEL, COUNT-IN: click.c, seq.c) */
     if (!ui.menu)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */

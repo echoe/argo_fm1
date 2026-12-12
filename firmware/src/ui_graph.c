@@ -581,6 +581,67 @@ static void graph_insert(const track_t *t, uint16_t c)
 }
 /* SLICER page: the pattern's 16 steps, a 'x' step a full bar; a '.' step: GATE a bar as high as it stays
  * open (DEPTH), STUT hatched (it repeats the last 'x'); the step playing underlined. Grey when OFF. */
+/* ELEK REV / ELEK REV 2: the reverb as the Elektron machines show theirs. Left, the decay: the pre-delay's gap, then the
+ * tail falling away (60 dB over DEC: a longer time reaches further; INF stays up). Right, the filters on a frequency axis
+ * (20 Hz .. 20 kHz, ten octaves): the input band the HPF and LPF leave (solid) and, thin, the shelf in the feedback
+ * (FRQ, and GAIN how far it takes the highs down at each pass) */
+static int32_t oct10_of(uint32_t hz)                 /* 10 log2(hz / 20), by the leading bit and a straight line */
+{
+    uint32_t n = hz * 256u / 20u, m = 0;
+    if (n < 256u)
+        n = 256u;
+    while ((n >> (m + 1u)) != 0u)
+        m++;
+    return (int32_t)(m - 8u) * 10 + (int32_t)(((n - (1u << m)) * 10u) >> m);
+}
+static void graph_revx(uint16_t c)
+{
+    int32_t gh = graph_ht, top = 8 * gh / 100, bot = 76 * gh / 100, x, i, y, py;
+    int32_t pre = rvx_p[RV_PRE], dec = rvx_p[RV_DEC];
+    int32_t x0 = 12, px0 = x0 + pre * 24 / 190, d = 10 + dec * 70 / 126, e = 32768;
+    int32_t hp = oct10_of(CUTOFF_HZ[rvx_p[RV_HPF] & 127]), lp = oct10_of(CUTOFF_HZ[rvx_p[RV_LPF] & 127]);
+    int32_t fq = oct10_of(CUTOFF_HZ[rvx_p[RV_FRQ] & 127]), sdb = (127 - rvx_p[RV_GAIN]) * 24 / 127;
+    int32_t fx0 = 130, dbpx_n = bot - top;                  /* 36 dB over the height */
+    cv_rect(x0, bot + 2, 100, 1, T_RAISE);                  /* the decay */
+    cv_rect(120, top, 1, bot - top + 3, T_RAISE);
+    cv_line_t(x0, bot, px0, bot, T_DIM, 2);                 /* the pre-delay: a gap */
+    cv_line_t(px0, bot, px0, top, c, 2);
+    py = top;
+    if (dec >= 127) {                                       /* INF: it stays */
+        cv_line_t(px0, top, x0 + 100, top, c, 2);
+    } else {
+        for (i = 1; i <= d && px0 + i <= x0 + 100; i++) {
+            e = (e * (32768 - 150733 / d)) >> 15;
+            y = bot - (bot - top) * e / 32768;
+            cv_line_t(px0 + i - 1, py, px0 + i, y, c, 2);
+            py = y;
+        }
+    }
+    cv_rect(fx0 - 2, bot + 2, 100, 1, T_RAISE);            /* the filters */
+    for (i = 1; i < 10; i++)
+        cv_rect(fx0 - 2 + i * 10, bot + 1, 1, 2, T_RAISE);  /* the octaves */
+    py = 0;
+    for (x = 0; x <= 96; x++) {                             /* the input band, solid: ten pixels an octave */
+        int32_t att = 0;
+        if (x < hp)
+            att += 12 * (hp - x) / 10;
+        if (x > lp)
+            att += 12 * (x - lp) / 10;
+        att = att > 36 ? 36 : att;
+        y = top + att * dbpx_n / 36;
+        if (x)
+            cv_line_t(fx0 + x - 1, py, fx0 + x, y, c, 2);
+        py = y;
+    }
+    py = 0;
+    for (x = 0; x <= 96; x++) {                             /* the shelf in the feedback, thin */
+        int32_t att = x > fq + 5 ? sdb : x > fq - 5 ? sdb * (x - (fq - 5)) / 10 : 0;
+        y = top + att * dbpx_n / 36;
+        if (x)
+            cv_line(fx0 + x - 1, py, fx0 + x, y, T_MID);
+        py = y;
+    }
+}
 static void graph_slicer(const track_t *t, uint16_t c)
 {
     uint32_t i, pat = sl_pattern(t), mode = sl_mode(t), cur = sl[t - trk].idx;
@@ -1593,6 +1654,9 @@ static uint32_t graph_signature(void)
             h ^= (ui_prefs & PREF_LARGE) ? 0x2545F491u : 0u;
         }
     }
+    if (pg->graph == GR_REVX)                        /* the ELEK reverb's values */
+        for (i = 0; i < RV_N; i++)
+            h = (h ^ (uint32_t)rvx_p[i]) * 16777619u;
     if (pg->graph == GR_MOD)
         h ^= (mod_ui_slot + 1u) * 40503u;
     if ((pg->graph == GR_SLCR || pg->graph == GR_SLCR2) && t->p[P_SLCR])        /* the SLICER's step playing */
@@ -3030,6 +3094,9 @@ static void draw_graph(void)
             break;
         case GR_INS:
             graph_insert(t, c);
+            break;
+        case GR_REVX:
+            graph_revx(c);
             break;
         case GR_MOD:
             cv_oy = 0;

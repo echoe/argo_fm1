@@ -1685,10 +1685,10 @@ static int test_menu_tabs(void)
             }
     }
     ui_prefs = 0;
-    bad += check("MENU tabs: DISPLAY CONTROL CONTROL 2 AUDIO MIDI SYSTEM (8 5 4 6 8 7 rows (Argo: CONTROL 5, CONTROL 2 4: STEP PREVIEW, CHORD ENTRY, SELECT, SEQ SWITCH): 1.6.1 2ND CORE, a FELUCCA_CPU2=0 build SYSTEM 6; 1.6.1_sequences: SEQ SWITCH in CONTROL 2; 1.8: CLEAR ALL; 1.5.5: SELECT, T1..T4 CHANNEL, AUTO SELECT, SCREEN WAKE), 1..8 each in a run, fit the page; tab gaps "
+    bad += check("MENU tabs: DISPLAY CONTROL CONTROL 2 AUDIO MIDI SYSTEM (8 5 4 8 8 7 rows (Argo: CONTROL 5, CONTROL 2 4: STEP PREVIEW, CHORD ENTRY, SELECT, SEQ SWITCH): 1.6.1 2ND CORE, a FELUCCA_CPU2=0 build SYSTEM 6; 1.6.1_sequences: SEQ SWITCH in CONTROL 2; 1.8: CLEAR ALL; 1.5.5: SELECT, T1..T4 CHANNEL, AUTO SELECT, SCREEN WAKE), 1..8 each in a run, fit the page; tab gaps "
                  "constant (S, LARGE)",
                  ok && MTAB_COUNT == 6u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
-                 mtab_rows(MTAB_DISPLAY) == 8u && MI_TAB[MI_HOME] == MTAB_DISPLAY && mtab_rows(MTAB_CONTROL) == 5u && MI_TAB[MI_SELECT] == MTAB_CONTROL2 && mtab_rows(MTAB_AUDIO) == 6u &&
+                 mtab_rows(MTAB_DISPLAY) == 8u && MI_TAB[MI_HOME] == MTAB_DISPLAY && mtab_rows(MTAB_CONTROL) == 5u && MI_TAB[MI_SELECT] == MTAB_CONTROL2 && mtab_rows(MTAB_AUDIO) == 8u &&
                  mtab_rows(MTAB_MIDI) == 8u && MI_TAB[MI_MFOLLOW] == MTAB_MIDI && MI_TAB[MI_SCRWAKE] == MTAB_MIDI && MI_SCRWAKE + 1u == MI_LCLEAR && MI_TAB[MI_LCLEAR] == MTAB_MIDI && MI_TAB[MI_TCH4] == MTAB_MIDI && mtab_rows(MTAB_SYSTEM) == 7u + FELUCCA_CPU2 && MI_TAB[MI_SEQSW] == MTAB_CONTROL2 && mtab_rows(MTAB_CONTROL2) == 4u && MI_TAB[MI_CLRALL] == MTAB_SYSTEM && !menu_valued(MI_CLRALL) &&   /* (1.6.1_sequences: SEQ SWITCH) */
 #if FELUCCA_CPU2
                  MI_TAB[MI_CPU2] == MTAB_SYSTEM &&
@@ -3342,16 +3342,55 @@ static int test_layer(void)
     turn(EN_K1, 1);
     ok &= song.g[G_RTYPE] == 1 && str_eq(GP[G_RTYPE].names[song.g[G_RTYPE]], "SPRING");
     turn(EN_K1, 5);
-    ok &= song.g[G_RTYPE] == 2;
-    turn(EN_K1, -1);
+    ok &= song.g[G_RTYPE] == 3 && str_eq(GP[G_RTYPE].names[3], "ELEK");      /* (the last: it stops) */
+    turn(EN_K1, -2);
     ok &= song.g[G_RTYPE] == 1;
     song.playing = 0;
     project_save(2);
     turn(EN_K1, -1);
     ok &= song.g[G_RTYPE] == 0;
     project_load(2);
-    bad += check("REVERB page: TYPE HALL (power-on) / ROOM / SPRING on KNOB 1 (SIZE, DAMP beside it); a project keeps SPRING",
+    bad += check("REVERB page: TYPE HALL (power-on) / ROOM / SPRING / ELEK on KNOB 1 (SIZE, DAMP beside it); a project keeps SPRING",
                  ok && song.g[G_RTYPE] == 1);
+
+    /* ELEK reverb (Mini-Tone): TYPE ELEK brings the pages ELEK REV (PRE DEC FRQ GAIN) and ELEK REV 2 (HPF LPF VOL); their values turn, are
+     * kept with the settings (not the project), an unknown byte reads as the default, and another TYPE takes the pages away again */
+    {
+        uint32_t i0, i1, k;
+        persist_t ps;
+        ui_power_on();
+        for (i0 = 0; i0 < NPAGES && !str_eq(PAGES[i0].title, "ELEK REV"); i0++)
+            ;
+        i1 = i0 + 1u;
+        ok = i0 + 1u < NPAGES && str_eq(PAGES[i1].title, "ELEK REV 2") && !page_visible(i0) && !page_visible(i1);   /* (HALL at power-on) */
+        song.g[G_RTYPE] = 3;
+        ok &= page_visible(i0) && page_visible(i1) && PAGES[i0].scope == SC_REVX && PAGES[i0].id[0] == RV_PRE &&
+              PAGES[i0].id[3] == RV_GAIN && PAGES[i1].id[2] == RV_VOL;
+        for (k = 0; k < RV_N; k++)
+            rvx_p[k] = RVX_DEF[k];
+        go_title("ELEK REV");
+        turn(EN_K1, 10);
+        turn(EN_K2, -3);
+        turn(EN_K4, 400);                                          /* (GAIN stops at its top) */
+        ok &= rvx_p[RV_PRE] == RVX_DEF[RV_PRE] + 10 && rvx_p[RV_DEC] == RVX_DEF[RV_DEC] - 3 && rvx_p[RV_GAIN] == 127 &&
+              rvx_p[RV_VOL] == RVX_DEF[RV_VOL];
+        go_title("ELEK REV 2");
+        turn(EN_K3, -20);
+        ok &= rvx_p[RV_VOL] == RVX_DEF[RV_VOL] - 20 && rvx_p[RV_HPF] == RVX_DEF[RV_HPF];
+        settings_export(&ps);
+        ok &= ps.favorites.factory[RVX_ROW][RV_PRE] == RVX_DEF[RV_PRE] + 10 + 1 && ps.favorites.factory[RVX_ROW][RV_HPF] == 0 &&
+              ps.favorites.factory[RVX_ROW][RV_VOL] == RVX_DEF[RV_VOL] - 20 + 1;                       /* (value + 1, 0 = the default) */
+        for (k = 0; k < RV_N; k++)
+            rvx_p[k] = 0;
+        ps.favorites.factory[RVX_ROW][RV_FRQ] = 255;                 /* an unknown byte: the default */
+        ok &= settings_import(&ps, sizeof ps) == 1 && rvx_p[RV_PRE] == RVX_DEF[RV_PRE] + 10 && rvx_p[RV_VOL] == RVX_DEF[RV_VOL] - 20 &&
+              rvx_p[RV_HPF] == RVX_DEF[RV_HPF] && rvx_p[RV_FRQ] == RVX_DEF[RV_FRQ];
+        song.g[G_RTYPE] = 2;
+        ok &= !page_visible(i0) && !page_visible(i1);
+        for (k = 0; k < RV_N; k++)
+            rvx_p[k] = RVX_DEF[k];
+        bad += check("ELEK REVERB: its pages only with TYPE ELEK, the values turn and are kept with the settings (a stored 0 or an unknown byte: the default)", ok);
+    }
     go_title("CHORUS");
     bad += check("  CHORUS page: CRT CDP", cur_page()->fam == FAM_FX && cur_page()->id[0] == G_CRATE &&
                  cur_page()->id[1] == G_CDEPTH && cur_page()->id[2] == 0xFFu);
@@ -7809,6 +7848,58 @@ static int test_fx_latch(void)
     return bad;
 }
 
+/* The delay's TIME (Mini-Tone's, 1.8.8): the stored values 0..12 keep their sound (a sample at most off), 13 1/32D, 14 1/2D, 15 1/1D are new,
+ * from 16 it is milliseconds (v - 15, up to 1486); the knob runs the 16 note values longest first and goes on into the milliseconds; the
+ * text is the note or "N ms" / "N.NN s" */
+static int test_dtime(void)
+{
+    int bad = 0, ok;
+    uint32_t q;
+    int32_t v;
+    char val[8];
+    const char *unit;
+    const param_desc_t *d = &GP[G_DTIME];
+    ui_power_on();
+    q = beat_samples();
+    ok = dtime_samples(10) + 1u >= (q * 3u) >> 2 && dtime_samples(10) <= ((q * 3u) >> 2) + 1u &&      /* 1/8D, 1/16D, 1/4D as 1.5.1 */
+         dtime_samples(11) + 1u >= (q * 3u) >> 3 && dtime_samples(11) <= ((q * 3u) >> 3) + 1u &&
+         dtime_samples(12) + 1u >= (q * 3u) >> 1 && dtime_samples(12) <= ((q * 3u) >> 1) + 1u;
+    ok &= dtime_samples(13) + 1u >= (q * 3u) >> 4 && dtime_samples(13) <= ((q * 3u) >> 4) + 1u &&   /* 1/32D, 1/2D, 1/1D */
+          dtime_samples(14) + 2u >= q * 3u && dtime_samples(14) <= q * 3u + 2u &&
+          dtime_samples(15) + 2u >= q * 6u && dtime_samples(15) <= q * 6u + 2u;
+    ok &= dtime_samples(16) == (uint32_t)FS / 1000u && dtime_samples(115) == 100u * (uint32_t)FS / 1000u &&   /* 1 ms, 100 ms */
+          dtime_samples(1501) == 1486u * (uint32_t)FS / 1000u;
+    song.g[G_DTIME] = 1501;                          /* the longest: inside the line */
+    ok &= delay_samples() < DLY_LEN;
+    song.g[G_DTIME] = 16;
+    ok &= delay_samples() == (uint32_t)FS / 1000u;
+    ok &= d->fmt == F_DTIME && d->max == DTIME_MAX && d->def == 1 && DTIME_MAX == 1501;
+    ok &= param_turn(d, 3, 1) == 16 && param_turn(d, 3, 5) == 20 && param_turn(d, 16, -1) == 3 &&   /* 1/32, the last note: 1 ms next */
+          param_turn(d, 9, -1) == 9 && param_turn(d, 9, 1) == 8 && param_turn(d, 20, 1000) == 1020 &&   /* 4BAR first; ms 1 up */
+          param_turn(d, 1500, 40) == 1501 && param_turn(d, 12, 1) == 0 && param_turn(d, 5, 1) == 3;      /* the far end holds */
+    ok &= enum_rank(d, 15) == 2 && enum_rank(d, 9) == 0 && enum_rank(d, 16) == 16 && enum_rank(d, 300) == 300;
+    ok &= RATIO(d, enum_rank(d, 9)) == 0 && RATIO(d, enum_rank(d, 3)) == 400 && RATIO(d, enum_rank(d, 16)) == 400 &&   /* the gauge: notes 0..40 %, then ms */
+          RATIO(d, enum_rank(d, 1501)) == 1000 && RATIO(d, enum_rank(d, 1)) > RATIO(d, enum_rank(d, 0));
+    param_format(d, 1, val, &unit);                  /* a note: its name */
+    ok &= str_eq(val, "1/8") && fmt_named;
+    param_format(d, 13, val, &unit);
+    ok &= str_eq(val, "1/32D");
+    param_format(d, 16, val, &unit);                 /* 1 ms .. 999 ms: "ms" */
+    ok &= str_eq(val, "1") && str_eq(unit, "ms") && !fmt_named;
+    param_format(d, 15 + 250, val, &unit);
+    ok &= str_eq(val, "250") && str_eq(unit, "ms");
+    param_format(d, 15 + 1001, val, &unit);          /* 1.00 s .. */
+    ok &= str_eq(val, "1.00") && str_eq(unit, "s");
+    param_format(d, 1501, val, &unit);
+    ok &= str_eq(val, "1.48") && str_eq(unit, "s");
+    for (v = 0; v < 16; v++) {                       /* every note's name is in the list, in its stored place */
+        param_format(d, v, val, &unit);
+        ok &= str_eq(val, N_DTIME[v]);
+    }
+    bad += check("TIME: 0..12 keep their sound, 1/32D 1/2D 1/1D added, 16.. are milliseconds (1 .. 1486); the knob and the text follow", ok);
+    return bad;
+}
+
 /* #48: the note divisions step by their length, longest first (triplets between their neighbours), on every list
  * that has them (SEQ DIV, ARP RATE, the delay's TIME, the SLICER's RATE); the stored values and their sound stay */
 static int test_div_order(void)
@@ -7819,12 +7910,12 @@ static int test_div_order(void)
     ui_power_on();
     for (k = 0; k < NELEM(LISTS); k++) {           /* left end -> right end: each one shorter than the one before */
         const param_desc_t *d = LISTS[k];
-        int32_t v = d->def, n, seen = 0;
+        int32_t v = d->def, n, seen = 0, cnt = d->fmt == F_DTIME ? DTIME_NOTES : d->max - d->min + 1;   /* (TIME: its 16 notes, then ms) */
         uint32_t prev = 0xFFFFFFFFu, len;
         for (n = 0; n < 40; n++) v = param_turn(d, v, -1);
-        for (n = 0; n <= d->max - d->min; n++) {
-            len = d->names == N_SLDIV ? 1000000u / SL_DEN[v] : v >= 10 ? (beat_samples() * 3u) >> DIV_DOT[v - 10] :
-                  div_samples((uint32_t)v);                     /* (TIME's dotted ones, 1.5.1: fx.c delay_samples) */
+        for (n = 0; n < cnt; n++) {
+            len = d->names == N_SLDIV ? 1000000u / SL_DEN[v] : d->fmt == F_DTIME ? dtime_samples((uint32_t)v) :
+                  div_samples((uint32_t)v);                     /* (TIME's dotted ones: fx.c dtime_samples) */
             if (!(len < prev && enum_rank(d, v) == d->min + n && !((seen >> v) & 1))) {
                 printf("  %s: %s (value %d, place %d, length %u) after %u\n", d->label, d->names[v], (int)v,
                        (int)enum_rank(d, v), len, prev);
@@ -7834,7 +7925,7 @@ static int test_div_order(void)
             prev = len;
             v = param_turn(d, v, 1);
         }
-        ok &= seen == (1 << (d->max - d->min + 1)) - 1;
+        ok &= seen == (1 << cnt) - 1;
     }
     ok &= str_eq(N_DIV[2], "1/16") && str_eq(N_DIV[4], "8T") && str_eq(N_DIV[9], "4BAR") && TP[P_SDIV].def == 2;
     ok &= param_turn(&TP[P_SDIV], 2, 1) == 5 && param_turn(&TP[P_SDIV], 2, -1) == 4 &&   /* 1/16: right 16T, left 8T */
@@ -8091,6 +8182,33 @@ static void cin_beat(void)                       /* the audio until the count-in
     for (k = 0; k < 4000u && cin_left == left && seq_counting(); k++)
         events_block(CTL);
 }
+/* MENU > AUDIO > PING PONG (ON by default; OFF: the old mono delay) and DLY HALF (OFF by default): rows of AUDIO, kept with the settings,
+ * they reach the delay (fx.c fx_dly_pp, fx_dly_half) at once and after a settings load */
+static int test_dly_menu(void)
+{
+    int bad = 0, ok;
+    persist_t p;
+    ui_power_on();
+    frame();
+    ok = str_eq(MI_NAME[MI_DLYPP], "PING PONG") && str_eq(MI_NAME[MI_DLYHALF], "DLY HALF") && MI_TAB[MI_DLYPP] == MTAB_AUDIO &&
+         MI_TAB[MI_DLYHALF] == MTAB_AUDIO && menu_get(MI_DLYPP) == 0u && menu_get(MI_DLYHALF) == 0u && fx_dly_pp == 1u && fx_dly_half == 0u &&
+         str_eq(menu_vname(MI_DLYPP, 0), "ON") && str_eq(menu_vname(MI_DLYPP, 1), "OFF") &&
+         str_eq(menu_vname(MI_DLYHALF, 0), "OFF") && str_eq(menu_vname(MI_DLYHALF, 1), "ON");
+    menu_put(MI_DLYPP, 1);
+    menu_put(MI_DLYHALF, 1);
+    ok &= !fx_dly_pp && fx_dly_half && menu_get(MI_DLYPP) == 1u && menu_get(MI_DLYHALF) == 1u;
+    settings_export(&p);
+    menu_put(MI_DLYPP, 0);
+    menu_put(MI_DLYHALF, 0);
+    ok &= fx_dly_pp && !fx_dly_half;
+    ok &= settings_import(&p, (int)sizeof p) == 1;
+    frame();
+    ok &= !fx_dly_pp && fx_dly_half && menu_get(MI_DLYPP) == 1u && menu_get(MI_DLYHALF) == 1u;      /* kept with the settings */
+    menu_put(MI_DLYPP, 0);
+    menu_put(MI_DLYHALF, 0);
+    bad += check("MENU > AUDIO: PING PONG ON / OFF and DLY HALF OFF / ON reach the delay, kept with the settings (ON and OFF by default)", ok);
+    return bad;
+}
 static int test_click_menu(void)
 {
     int bad = 0, ok;
@@ -8119,11 +8237,13 @@ static int test_click_menu(void)
     turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_COUNTIN;
     turn(EN_K4, 1); ok &= cin_bars == 1u;
     turn(EN_K4, 1); ok &= cin_bars == 2u;
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_TUNE;     /* (1.2: TUNE, AUDIO's last) */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_TUNE;     /* (1.2: TUNE) */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_DLYPP;    /* (1.8.8: PING PONG, DLY HALF, AUDIO's last) */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_DLYHALF;
     turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_LOWCUT;   /* (wraps within AUDIO) */
     press(B_HOME);
     ok &= !ui.menu;
-    bad += check("MENU > AUDIO: PRESETS to CLICK, CLICK LEVEL, COUNT-IN, TUNE; knobs / OCT step them, applied at once", ok);
+    bad += check("MENU > AUDIO: PRESETS to CLICK, CLICK LEVEL, COUNT-IN, TUNE, PING PONG, DLY HALF; knobs / OCT step them, applied at once", ok);
     {
         persist_t p;
         settings_export(&p);
@@ -11267,6 +11387,8 @@ int main(void)
     bad += test_head_metronome();
     bad += test_head_group();
     bad += test_div_order();
+    bad += test_dtime();
+    bad += test_dly_menu();
     bad += test_knob_accel();
     bad += test_usb_level();
     bad += test_click_menu();

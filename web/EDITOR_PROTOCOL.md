@@ -173,6 +173,13 @@ Since 1.5.1 the delay's `G_DTIME` (global id 4, label "TIME") has 13 names: P_SD
 and the LFO's SYNC keep their lists. The device's knob steps TIME by length, longest first (4BAR 2BAR 1/1 1/2 1/4D
 1/4 1/8D 1/8 1/16D 8T 1/16 16T 1/32); an editor sorting by the names' lengths reads "n/mD" as 1.5 x n/m. An editor
 that knows only ten names shows 10..12 by `DESC`'s names; a `SET` of 10..12 to a 1.5 device is clamped to 9 (4BAR).
+Since 1.8.8 (Mini-Tone's delay) `G_DTIME` is a number, `DESC` format 15 (`F_DTIME`), 0..1501, default 1: 0..9 and 10..12 as above, then
+13 1/32D, 14 1/2D, 15 1/1D (appended), and from 16 milliseconds: the value minus 15 ms, 1..1486 (the line holds 1.49 s; a time
+too long for a ping-pong's two taps plays mono). It is no longer an enum: `DESC` sends no names (the editor knows the 16 note values
+and their order). The device's knob and the editor's slider step it longest first, 4BAR 2BAR 1/1D 1/1 1/2D 1/2 1/4D 1/4 1/8D 1/8
+1/16D 8T 1/16 1/32D 16T 1/32, then 1 ms up; `SET` and the saved projects keep the values 0..12 and their sound (a project of 1.5.1
+..1.8.7 loads as it was, within a sample). The `MENU` rows PING PONG (ON / OFF, ON by default: OFF is the mono delay of before)
+and DLY HALF (OFF / ON: the line at half the sample rate, twice the time) are on the device only: not in `MENU_DESC`.
 Since 1.5.6 (#218) `P_QUANT` (id 27, label "QNT") has 5 names: OFF SNAP WHITE SEQ, then SEQ+T (value 4, appended:
 SEQ, and the sequence's notes moved by TRN before they snap, as the keys are). An editor that knows four names shows 4
 by `DESC`'s name; older firmware clamps a stored or `SET` 4 to 3 (SEQ: the sequence snaps, not transposed).
@@ -417,8 +424,8 @@ grid lives in the steps themselves, so every engine has it:
 - The globals `G_DRCH`, `G_DRLVL`, `G_DRREV` (ids 24..26: the old drum track's MIDI channel, level and
   reverb send) keep their ids, and `G_COUNT` stays 27. `G_DRLVL` and `G_DRREV` are inert: `DESC` gives
   label "-", range 0..0, and no page shows them. Id 24 (`G_DRCH`, never read since 1.0) is `G_RTYPE`
-  since 1.0: the reverb's model, `DESC` label "TYPE", enum ROOM (0) / SPRING (1) / HALL (2, since 1.2), on the
-  REVERB page (FX). The power-on value (`DESC` def) is HALL since 1.2, ROOM before; a project keeps its own, and
+  since 1.0: the reverb's model, `DESC` label "TYPE", enum ROOM (0) / SPRING (1) / HALL (2, since 1.2) / ELEK (3, 1.8.8, from Mini-Tone), on the
+  REVERB page (FX); the ELEK reverb's own values (PRE DEC FRQ GAIN HPF LPF VOL) are not in the protocol: they are set on the device's ELEK REV pages. The power-on value (`DESC` def) is HALL since 1.2, ROOM before; a project keeps its own, and
   projects of formats before FUN7 load it as ROOM. MIDI channel 10 is no longer special (channels 1..4 play
   tracks 1..4, channels 5..16 are ignored since 1.0.3; with ROUT SEL every channel the selected track).
 - Selecting a track with `TRACK` does not push `RELOAD` (the editor re-reads `DUMP`, the steps and the

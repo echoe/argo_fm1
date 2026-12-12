@@ -424,7 +424,7 @@ static void opx_voice_store(uint32_t tr, uint32_t id)
     case P_VOICE:
         u = opx_get(pk, OPXF_X_UNISON);
         opx_edit(tr, OPXF_X_ASSIGN, v == V_MONO ? 1 : v == V_LEGATO ? 2 : 0);
-        opx_edit(tr, OPXF_X_UNISON, v == V_UNISON ? (u ? u : (int32_t)OPX_POLY - 1) : 0);   /* (UNI: all six) */
+        opx_edit(tr, OPXF_X_UNISON, v == V_UNISON ? (u ? u : (int32_t)OPX_POLY - 1) : 0);   /* (UNI: all of them) */
         break;
     case P_GLIDE:
         u = opx_get(pk, OPXF_X_GLIDE);

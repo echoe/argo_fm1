@@ -5,6 +5,8 @@
  * palette: UI_PAL_TAG + index; an old id (below 20, earlier firmware) is migrated on import.
  * bold: no longer used (one font weight); kept as it was saved, unless it holds the HOLD setting (panel.c).
  * zoom: no longer used (the large readout); kept as it was saved, unless it holds the LEDS setting (panel.c).
+ * favorites.factory[13][0..6] (Mini-Tone's ELEK reverb: PRE DEC FRQ GAIN HPF LPF VOL, params.c rvx_p; value + 1, 0 = the default): the
+ * row of the SLICE engine, which Argo does not build (FELUCCA_SMPENG=0); a build with it keeps the defaults and writes nothing there.
  * favorites.factory[15][28..31]: CLICK / CLICK LEVEL / COUNT-IN (1.1), STYLE, MENU's flags, the layers seen (bytes no
  * engine uses; 0 in older settings = every one's default); [15][27]: SCREEN OFF (1.1.5; 0 = 30 MIN, the default);
  * [15][26]: MENU > DISPLAY > HOME (1.3; 0 = SCOPE, 1 TRACKS, 2 LEVELS (1.5), ui.c ui_home_view);
@@ -27,6 +29,7 @@ typedef struct {
     struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
 } persist_t;
 #define PERSIST_MAGIC 0x50455234u
+#define RVX_ROW 13u                /* the ELEK reverb's values (above): a row no engine of this build keeps favourites in */
 
 /* Normalize in place; 1 = current, 2 = migrated, 0 = invalid. */
 static int settings_import(persist_t *p, int n)
@@ -95,6 +98,15 @@ static int settings_import(persist_t *p, int n)
 #endif
 #endif
     if (p->panel.magic == PANEL_MAGIC) panel = p->panel;
+#if !FELUCCA_SLICE
+    {   /* the ELEK reverb's values (params.c rvx_p, Mini-Tone): favorites.factory[RVX_ROW][0..6], value + 1, 0 = the default; unknown = the default */
+        uint32_t k;
+        for (k = 0; k < RV_N; k++) {
+            int32_t b = p->favorites.factory[RVX_ROW][k] - 1;
+            rvx_p[k] = b >= RVX_DESC[k].min && b <= RVX_DESC[k].max ? (int16_t)b : RVX_DEF[k];
+        }
+    }
+#endif
     return current ? 1 : 2;
 }
 
@@ -110,5 +122,12 @@ static void settings_export(persist_t *p)
     p->bold = hold_to_stored(p->bold, settings_hold);
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);
+#endif
+#if !FELUCCA_SLICE
+    {   /* the ELEK reverb's values (params.c rvx_p): favorites.factory[RVX_ROW][0..6], value + 1, 0 = the default */
+        uint32_t k;
+        for (k = 0; k < RV_N; k++)
+            p->favorites.factory[RVX_ROW][k] = rvx_p[k] == RVX_DEF[k] ? 0u : (uint8_t)(rvx_p[k] + 1);
+    }
 #endif
 }

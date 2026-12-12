@@ -17,6 +17,8 @@
     - [EDIT: DEL STEP reminder](#edit-del-step-reminder)
     - [User slicer settings](#user-slicer-settings)
     - [More insert effects](#more-insert-effects)
+    - [ELEK reverb](#elek-reverb)
+    - [Ping-pong delay](#ping-pong-delay)
 - [Tips and tricks](#tips-and-tricks)
 - [Changelog](#changelog)
 - [That's it!](#that's-it)
@@ -42,7 +44,7 @@ NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Boo
 - - [Felucca](https://github.com/hugelton/Felucca) (Where it all began, this firmware would not exist at all without it. I literally make releases in sync with the Felucca versions ... when I can/care.)
 - - [Felucca-Engines](https://github.com/hugelton/Felucca-Engines) (the ANALOG, LOFI, TRIO, WHEEL, NOISE and PHASE engines, MIT; still maintained. Argo builds all but NOISE and WHEEL)
 - - [felucca-bsp](https://github.com/hugelton/felucca-bsp) (the FM-1 hardware layer, MPL-2.0; Felucca, and by extension Argo, builds on it from 1.7.0)
-- - [Mini-tone](https://github.com/eldontyrellcorp/Mini-Tone) (the SWARM, FM-TONE, and WAVETONE engines)
+- - [Mini-tone](https://github.com/eldontyrellcorp/Mini-Tone) (the SWARM, FM-TONE, and WAVETONE engines, the ELEK reverb and the ping-pong delay)
 - - [Jiant](https://github.com/juanjiant-bit/JIANT) (the DRUM-X engine)
 
 - - [Synth2](https://github.com/chab/oxo_synth2) (the code used to build the LEAD engine)
@@ -108,7 +110,7 @@ We'll go through these in order.
 
 Each track plays one of eight sequences. A sequence has its own steps, its own length, and its own automation and parameter
 locks (up to 64 records). DIV, SWING, GATE, QUANTIZE and the sound engine are set per track and you can't have different settings per sequence for them.
-You can have up to 128 steps per sequence and up to 8 chained sequences. These steps are saved lossily: the percentage sign next to the battery icon is to let you know how close you are to filling up the steps within your project.
+You can have up to 128 steps per sequence and up to 8 chained sequences. These steps are saved lossily: the percentage on the left of the display, after the track number (it hides while a message is showing), is to let you know how close you are to filling up the steps within your project.
 The page that shows this 'Sequence' view is at the end of the SEQ menu. The P1 - P4 knobs pick the sequence for each track that is both being played and edited: sequences are listed top-down. (To switch between 
 
 - You can switch sequences either immediately when you change the sequence, or at the end of a sequence. This setting is at **MENU > CONTROL 2 > SEQ SWITCH**.
@@ -284,6 +286,14 @@ The keys still play notes so watch out if you're doing it live :)
 
 We've added a GRAIN effect, COMB effect, and TAPE effect. This is to make up for the GRANULAR engine being removed [because it needed samples as an input]. They're pretty simple, but still fun!
 
+### ELEK reverb
+
+From Mini-Tone: REVERB TYPE (the REVERB page, KNOB 1) has a fourth model, ELEK, after ROOM, SPRING and HALL. It is a dense stereo reverb in the style of the Elektron machines', and it brings two pages with it, ELEK REV (PRE-DELAY, DECAY, shelf FREQUENCY, shelf GAIN) and ELEK REV 2 (HPF, LPF, VOLUME), which only show while TYPE is ELEK. DECAY goes up to INF. The values belong to the device, not the project: they are kept with the settings, and the project only keeps which TYPE it uses.
+
+### Ping-pong delay
+
+From Mini-Tone: the delay (the DLY page) is now a stereo ping-pong. The repeats go left, right, left, right, each one FDBK quieter than the one before, and COLR darkens the loop as before. TIME has the 16 note values (the dotted ones too: 1/32D, 1/16D, 1/8D, 1/4D, 1/2D, 1/1D), longest first on the knob, and after 1/32 it goes on into milliseconds, 1 ms to 1.48 s a detent. The time glides to a new TIME (like a tape), so a knob turned or a tempo that moves does not click. Two delay times have to fit in the delay line (1.49 s), so a time past 0.74 s plays as before: mono, one tap. Two switches on MENU > AUDIO: PING PONG (ON by default; OFF is the old mono delay) and DLY HALF (OFF by default; ON runs the line at half the sample rate for twice the time, so the ping-pong works at every TIME, and the echoes lose their highs above about 10 kHz). A project saved before this keeps its delay time (the stored values 0..12 are as they were).
+
 ### DJFX Looper mode
 
 Under the FX live mode, button 15 enables DJFX Looper mode. You can set it to loop, or set it to live speed up or slow down your loop.
@@ -302,6 +312,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.8.8 - Generative arpeggiator styles (FREE, DRIFT, POWER, ACID, EUCLID, BOUNCE, MOTIF, DRUMS on the GEN page's STYLE knob). From Mini-Tone: the ELEK reverb (REVERB TYPE ELEK, with its own two pages) and the stereo ping-pong delay (TIME in 16 note values and then milliseconds; MENU > AUDIO > PING PONG and DLY HALF). The sequence memory's % moved from beside the battery to the left of the display. To make room in the pool, PHYS has two voices (was three), OPX five (was six) and a shorter delay line for its SHORT DELAY and COMB (13.6 ms at the full rate, was 16.5).
 - 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
 - 1.8.6 - Sequence banks store notes in list format. 128 steps/pattern but it has to be lossy - there's % in the top right that says how filled the patterns are. LEAD engine updates to make the engine more accurate and well laid out. More functional synth1 preset import to LEAD presets. DJFX knob direction bugfix. Argo MIDI advertisement.
 - 1.8.5 - chorus is now juno-style, added comb filter insert effect, added DJFX-style loop mode to FX page, SEQ switch display fix, letting preset swaps be set to AUTO mode and not LOCK
@@ -320,5 +331,4 @@ If you have any requests or suggestions, please feel free to let me know!
 ## Todo
 - possibly set QUANTIZE off by default? note: to do this, just set P_SQNT to 1 in params.c, then fix tests to expect that
 - better generative features
-- take the elektron reverb and delay from MINI-TONE if possible
 - rearchitect to base on new project branching off of felucca, which can then build everywhere instead of just the fm-1. this will probably be argo 2.0 if/when I get there. I would like to get all of the features buttoned down first.
