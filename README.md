@@ -274,6 +274,10 @@ We've removed the saved patterns from presets in order to have more space to add
 Note: FM6 is limited to 32 patches.
 OP-X is limited to 16 patches.
 
+### Different main effects
+
+The chorus effect is now more like a more pleasing, synthesizer-type chorus. The delay and reverb also have had additional options added {from the MINI-TONE firmware] that in my opinion sound much better and are more flexible.
+
 ### EDIT DEL STEP reminder
 
 It's easy to forget that EDIT deletes a step within the sequencer, and nobody ever turns on the help menus. So now this help text flashes when you open the sequencer up. I am still feeling this change out - part of me wonders if just turning HELP on by default would resolve this - but I think it's fine for now.
@@ -287,14 +291,6 @@ The keys still play notes so watch out if you're doing it live :)
 ### More INSERT effects
 
 We've added a GRAIN effect (edit SIZE[2.5-38ms], PITCH[-12 to +12], and SPRAY[Variance]), a TAPE effect (edit DRIVE, WOW(/flutter), and TONE), COMB effect (edit FREQency, FeeDBacK, and DAMPing), and OTT ( edit **DEPTH**,how far each band is pulled toward its level, not at all to 4.5:1, **TIME**[how quickly it follows] and **TILT** [low or high filter]. Use the insert's MIX as the usual OTT "mix" knob.) 
-
-### ELEK reverb
-
-From Mini-Tone: REVERB TYPE (the REVERB page, KNOB 1) has a fourth model, ELEK, after ROOM, SPRING and HALL. It is a dense stereo reverb in the style of the Elektron machines', and it brings two pages with it, ELEK REV (PRE-DELAY, DECAY, shelf FREQUENCY, shelf GAIN) and ELEK REV 2 (HPF, LPF, VOLUME), which only show while TYPE is ELEK. DECAY goes up to INF. The values belong to the device, not the project: they are kept with the settings, and the project only keeps which TYPE it uses.
-
-### Ping-pong delay
-
-From Mini-Tone: the delay (the DLY page) is now a stereo ping-pong. The repeats go left, right, left, right, each one FDBK quieter than the one before, and COLR darkens the loop as before. TIME has the 16 note values (the dotted ones too: 1/32D, 1/16D, 1/8D, 1/4D, 1/2D, 1/1D), longest first on the knob, and after 1/32 it goes on into milliseconds, 1 ms to 1.48 s a detent. The time glides to a new TIME (like a tape), so a knob turned or a tempo that moves does not click. Two delay times have to fit in the delay line (1.49 s), so a time past 0.74 s plays as before: mono, one tap. Two switches on MENU > AUDIO: PING PONG (ON by default; OFF is the old mono delay) and DLY HALF (OFF by default; ON runs the line at half the sample rate for twice the time, so the ping-pong works at every TIME, and the echoes lose their highs above about 10 kHz). A project saved before this keeps its delay time (the stored values 0..12 are as they were).
 
 ### DJFX Looper mode
 
