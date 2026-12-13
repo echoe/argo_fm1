@@ -64,7 +64,9 @@ static const char *const N_GO[] = {"--", "GO"};
 static const char *const N_SLCR[] = {"OFF", "GATE", "STUT"};      /* SL_OFF .. SL_STUT (slicer.c; a stored 3, the retired GRAIN, loads as OFF: param_fit) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */
 /* the INSERT's types (1.5, fx.c IT_*; append-only: stored). Its three values A B C mean what the type says (ins_desc) */
-static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "GRAIN", "TAPE", "COMB"};
+static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "GRAIN", "TAPE", "COMB", "OTT"};
+/* OTT: TILT, -6 .. +6 dB in 13 even parts (fx.c ins_ott_tilt; 64 is 0): the lows against the highs */
+static const char *const N_ITILT[] = {"-6", "-5", "-4", "-3", "-2", "-1", "0", "+1", "+2", "+3", "+4", "+5", "+6", 0};
 /* COMB: FDBK, -96 .. +96 % in 33 even parts (fx.c ins_comb; 64 is 0): a negative one gives the odd harmonics only */
 static const char *const N_ICFB[] = {"-96", "-90", "-84", "-78", "-72", "-66", "-60", "-54", "-48", "-42", "-36", "-30", "-24",
                                      "-18", "-12", "-6", "0", "+6", "+12", "+18", "+24", "+30", "+36", "+42", "+48", "+54",
@@ -205,22 +207,23 @@ static const param_desc_t TP[P_COUNT] = {
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
- * LPF, the swept ones RATE DEPTH FDBK, GRAIN SIZE PITCH SPRAY, TAPE DRIVE WOW TONE; OFF TP's own */
+ * LPF, the swept ones RATE DEPTH FDBK, GRAIN SIZE PITCH SPRAY, TAPE DRIVE WOW TONE, COMB FREQ FDBK DAMP, OTT DEPTH TIME TILT; OFF TP's own */
 #define PU(l, f, df, n, u) {l, f, 0, 127, df, n, u}
-static const param_desc_t INS_DESC[6][3] = {
+static const param_desc_t INS_DESC[7][3] = {
     {PU("DRIVE", F_PCT, 64, 0, 0), PU("TONE", F_CUTOFF, 96, 0, 0), PU("LEVEL", F_DB, 96, 0, 0)},
     {PU("BITS", F_INT, 64, N_IBITS, 0), PU("RATE", F_INT, 96, N_IRATE, "Hz"), PU("LPF", F_CUTOFF, 96, 0, 0)},
     {PU("RATE", F_LFOHZ, 64, 0, 0), PU("DEPTH", F_PCT, 96, 0, 0), PU("FDBK", F_PCT, 96, 0, 0)},
     {PU("SIZE", F_INT, 64, N_ISIZE, "ms"), PU("PITCH", F_INT, 64, N_IPITCH, "st"), PU("SPRAY", F_PCT, 48, 0, 0)},
     {PU("DRIVE", F_PCT, 40, 0, 0), PU("WOW", F_PCT, 40, 0, 0), PU("TONE", F_CUTOFF, 100, 0, 0)},
     {PU("FREQ", F_CUTOFF, 64, 0, 0), PU("FDBK", F_INT, 96, N_ICFB, "%"), PU("DAMP", F_CUTOFF, 96, 0, 0)},
+    {PU("DEPTH", F_PCT, 102, 0, 0), PU("TIME", F_PCT, 64, 0, 0), PU("TILT", F_INT, 64, N_ITILT, "dB")},
 };
 #undef PU
 static const param_desc_t *ins_desc(int32_t type, uint32_t k)
 {
     if (type <= 0 || type >= (int32_t)NELEM(N_ITYPE))
         return &TP[P_IA + k];
-    return &INS_DESC[type < 5 ? 0 : type == 5 ? 1 : type == 9 ? 3 : type == 10 ? 4 : type == 11 ? 5 : 2][k];   /* (IT_SOFT .. IT_FUZZ, IT_CRUSH, the swept ones, IT_GRAIN, IT_TAPE) */
+    return &INS_DESC[type < 5 ? 0 : type == 5 ? 1 : type == 9 ? 3 : type == 10 ? 4 : type == 11 ? 5 : type == 12 ? 6 : 2][k];   /* (IT_SOFT .. IT_FUZZ, IT_CRUSH, the swept ones, IT_GRAIN, IT_TAPE, IT_COMB, IT_OTT) */
 }
 
 static const char *const N_CMODE[] = {"I", "II", "I+II", 0};   /* the chorus: the Juno-60 / 106 switches (G_CRATE) */

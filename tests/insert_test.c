@@ -257,9 +257,10 @@ static void test_types(void)
                N_ITYPE[ty], pk[0], pk[1], dc[0], dc[1]);
         {
             char w[96];
-            snprintf(w, sizeof w, "%s: no DC (< 0.5 %% of a voice's full scale), bounded (< 1.5 x the input, LEVEL +7.5 dB)",
+            snprintf(w, sizeof w, ty == IT_OTT ? "%s: no DC (< 0.5 %% of a voice's full scale), bounded (< 2.2 x the input: it lifts the quiet)"
+                                               : "%s: no DC (< 0.5 %% of a voice's full scale), bounded (< 1.5 x the input, LEVEL +7.5 dB)",
                      N_ITYPE[ty]);
-            ck(w, dc[0] < 164.0 && dc[1] < 164.0 && pk[0] < 120000 && pk[1] < 288000);
+            ck(w, dc[0] < 164.0 && dc[1] < 164.0 && pk[0] < (ty == IT_OTT ? 176000 : 120000) && pk[1] < 288000);
             snprintf(w, sizeof w, "%s: MIX 0 the input bit for bit, MIX 50 %% halfway to MIX 100 %% (the wet), it acts",
                      N_ITYPE[ty]);
             ck(w, same0 && lin && diff);
@@ -558,6 +559,139 @@ static double cost(int32_t ty, int32_t mix)
     }
     return best;
 }
+/* OTT (the multiband compressor, fx.c ins_ott), on the insert itself: three bands pulled toward a level of their own, the quiet lifted
+ * and the loud pressed. DEPTH 0 leaves the sound as it came (the bands add back to it), DEPTH 127 squeezes a 30 dB range of a tone
+ * to much less, the quiet lifted and the loud pressed; the output is exactly 0 after silence (the lift fades out toward the noise
+ * floor, the filters keep no DC); TILT leans the highs against the lows; TIME is how fast the gains follow */
+#define OTN (44100 * 2)
+static int32_t ot_in[OTN], ot_out[OTN];
+static double ot_rms(const int32_t *x, int a, int b)
+{
+    double q = 0;
+    int i;
+    for (i = a; i < b; i++)
+        q += (double)x[i] * x[i];
+    return sqrt(q / (b - a));
+}
+static void ot_go(int a, int bt, int c)
+{
+    int k;
+    memset(&ins[0], 0, sizeof ins[0]);
+    ins[0].type = IT_OTT;
+    ins[0].w = 32768;
+    trk[0].p[P_IA] = (int16_t)a;
+    trk[0].p[P_IB] = (int16_t)bt;
+    trk[0].p[P_IC] = (int16_t)c;
+    memcpy(ot_out, ot_in, sizeof ot_in);
+    for (k = 0; k + 64 <= OTN; k += 64)
+        ins_ott(&ins[0], &trk[0], ot_out + k, 64, 32768);
+}
+static void ot_sine(int hz, double db)
+{
+    int i;
+    for (i = 0; i < OTN; i++)
+        ot_in[i] = (int32_t)lrint(32768.0 * pow(10.0, db / 20.0) * sin(2.0 * M_PI * hz * i / 44100.0));
+}
+static double ot_gain(int hz, double db, int a, int bt, int c)       /* the steady gain of a sine, dB */
+{
+    ot_sine(hz, db);
+    ot_go(a, bt, c);
+    return 20.0 * log10(ot_rms(ot_out, 44100, OTN) / ot_rms(ot_in, 44100, OTN));
+}
+static void test_ott(void)
+{
+    static const int HZ[3] = {60, 440, 8000};
+    char val[8];
+    const char *u;
+    track_t *t = &trk[0];
+    uint32_t i;
+    int ok, h, n;
+    unsigned rs = 777;
+    fresh(0, 0);
+    /* the page: DEPTH TIME TILT, the TILT in dB, the type's name, one type more than COMB */
+    t->p[P_ITYPE] = IT_OTT;
+    ok = IT_OTT == IT_COMB + 1 && IT_N == IT_OTT + 1 && str_eq(N_ITYPE[IT_OTT], "OTT") &&
+         str_eq(track_desc(t, P_IA)->label, "DEPTH") && str_eq(track_desc(t, P_IB)->label, "TIME") && str_eq(track_desc(t, P_IC)->label, "TILT") &&
+         track_desc(t, P_IA)->def == 102 && track_desc(t, P_IB)->def == 64 && track_desc(t, P_IC)->def == 64;
+    param_format(track_desc(t, P_IC), 64, val, &u);
+    ok &= str_eq(val, "0") && str_eq(u, "dB");
+    param_format(track_desc(t, P_IC), 127, val, &u);
+    ok &= str_eq(val, "+6");
+    param_format(track_desc(t, P_IC), 0, val, &u);
+    ok &= str_eq(val, "-6");
+    t->p[P_ITYPE] = IT_OFF;
+    ck("OTT: the type after COMB; its page DEPTH (102: 80 %) TIME (64) TILT (64, -6 .. +6 dB)", ok);
+    /* DEPTH 0: the sound as it came, to the bands' rounding (a sample or two) */
+    ok = 1;
+    for (h = 0; h < 3; h++) {
+        int32_t md = 0;
+        ot_sine(HZ[h], -6.0);
+        ot_go(0, 64, 64);
+        for (i = 0; i < OTN; i++) {
+            int32_t d = ot_out[i] - ot_in[i];
+            md = d < 0 ? (d < -md ? -d : md) : (d > md ? d : md);
+        }
+        ok &= md <= 2;
+    }
+    ck("OTT: DEPTH 0 leaves a 60 Hz, a 440 Hz and an 8 kHz tone as they came (within 2 of 32768)", ok);
+    /* DEPTH 127: the quiet lifted and the loud pressed: -40 dB comes up at least 6 dB, -6 dB goes down at least 3, and the
+     * 34 dB between them shrinks to under 20 (at DEPTH 0 they stay 34 apart) */
+    {
+        double lo = ot_gain(440, -40.0, 127, 64, 64), hi = ot_gain(440, -6.0, 127, 64, 64);
+        double lo0 = ot_gain(440, -40.0, 0, 64, 64), hi0 = ot_gain(440, -6.0, 0, 64, 64);
+        printf("insert:   OTT 440 Hz, DEPTH 127: -40 dB %+5.1f, -6 dB %+5.1f (range 34 dB -> %.1f); DEPTH 0: %+4.1f / %+4.1f\n", lo, hi, 34.0 + hi - lo, lo0, hi0);
+        ck("OTT: DEPTH 127 lifts the quiet (>= +6 dB), presses the loud (>= 3 dB) and squeezes 34 dB to under 20; DEPTH 0 does neither",
+           lo >= 6.0 && hi <= -3.0 && 34.0 + hi - lo < 20.0 && fabs(lo0) < 0.1 && fabs(hi0) < 0.1);
+    }
+    /* silence: exactly 0 after a noise burst, at any DEPTH and TILT (no DC, no hiss from the lift) */
+    ok = 1;
+    for (n = 0; n < 6; n++) {
+        static const int DD[6] = {0, 80, 127, 127, 80, 40}, TT[6] = {64, 64, 64, 0, 127, 0};
+        int32_t pkv = 0;
+        for (i = 0; i < OTN; i++) {
+            rs = rs * 1664525u + 1013904223u;
+            ot_in[i] = i < 22050 ? (int32_t)(((int32_t)((rs >> 8) & 0xFFFF) - 32768) * 3000 / 32768) : 0;
+        }
+        ot_go(DD[n], 64, TT[n]);
+        for (i = 40000; i < OTN; i++) {
+            int32_t m = ot_out[i] < 0 ? -ot_out[i] : ot_out[i];
+            pkv = m > pkv ? m : pkv;
+        }
+        if (pkv)
+            printf("insert:   OTT silence: DEPTH %d TILT %d leaves %d\n", DD[n], TT[n], pkv);
+        ok &= pkv == 0;
+    }
+    ck("OTT: the output is exactly 0 after a burst of noise and 0.9 s of silence (DEPTH 0 / 80 / 127, TILT -6 / 0 / +6 dB)", ok);
+    /* TILT: 8 kHz (the high band, 43 dB above the crossover's leak into the mid) goes up and down by about 6 dB a side;
+     * the 60 Hz is the other way (its leak into MID is -15 dB, so by less) */
+    {
+        double h0 = ot_gain(8000, -30.0, 127, 64, 64), hp = ot_gain(8000, -30.0, 127, 64, 127), hm = ot_gain(8000, -30.0, 127, 64, 0);
+        double l0 = ot_gain(60, -30.0, 127, 64, 64), lp = ot_gain(60, -30.0, 127, 64, 127), lm = ot_gain(60, -30.0, 127, 64, 0);
+        printf("insert:   OTT TILT -6 / 0 / +6 dB at DEPTH 127: 8 kHz %+5.1f %+5.1f %+5.1f; 60 Hz %+5.1f %+5.1f %+5.1f\n", hm, h0, hp, lm, l0, lp);
+        ck("OTT: TILT +6 dB lifts an 8 kHz tone >= 4 dB and -6 dB lowers it >= 4 dB; the 60 Hz goes the other way (>= 2 dB)",
+           hp - h0 >= 4.0 && h0 - hm >= 4.0 && lm - lp >= 2.0);
+    }
+    /* TIME: after the sound drops from -6 to -36 dB, TIME 0 lifts it back sooner than TIME 127 (10 ms in: >= 3 dB more); after it
+     * jumps from -36 to -6 dB, TIME 0 presses it harder in the first 7 ms (>= 2 dB) */
+    {
+        double up[2], dn[2];
+        int v;
+        for (v = 0; v < 2; v++) {
+            int tm = v ? 127 : 0;
+            for (i = 0; i < OTN; i++)
+                ot_in[i] = (int32_t)lrint(32768.0 * pow(10.0, (i < 44100 ? -6.0 : -36.0) / 20.0) * sin(2.0 * M_PI * 440.0 * i / 44100.0));
+            ot_go(127, tm, 64);
+            up[v] = 20.0 * log10(ot_rms(ot_out, 44100 + 441, 44100 + 882) / ot_rms(ot_in, 44100 + 441, 44100 + 882));
+            for (i = 0; i < OTN; i++)
+                ot_in[i] = (int32_t)lrint(32768.0 * pow(10.0, (i < 44100 ? -36.0 : -6.0) / 20.0) * sin(2.0 * M_PI * 440.0 * i / 44100.0));
+            ot_go(127, tm, 64);
+            dn[v] = 20.0 * log10(ot_rms(ot_out, 44100 + 100, 44100 + 400) / ot_rms(ot_in, 44100 + 100, 44100 + 400));
+        }
+        printf("insert:   OTT TIME 0 / 127: the lift 10 ms after the drop %+5.1f / %+5.1f dB; the press in the first 7 ms %+5.1f / %+5.1f dB\n", up[0], up[1], dn[0], dn[1]);
+        ck("OTT: TIME 0 follows faster than TIME 127 (the lift 10 ms in: >= 3 dB more; the press in the first 7 ms: >= 2 dB more)",
+           up[0] - up[1] >= 3.0 && dn[1] - dn[0] >= 2.0);
+    }
+}
 static void test_cost(void)
 {
     double c0, c, worst = 0;
@@ -647,6 +781,7 @@ int main(int argc, char **argv)
     test_motion();
     test_stored();
     test_comb();
+    test_ott();
     test_cost();
     if (argc > 1)
         printf("insert: %d demos in %s (each TYPE on a loop: two bars dry, two with it)\n", demos(argv[1]), argv[1]);

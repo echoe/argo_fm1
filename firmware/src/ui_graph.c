@@ -541,8 +541,40 @@ static void graph_comb(const track_t *t, uint16_t c)
         py = y;
     }
 }
+
+/* OTT: one band's transfer line, the level it is played at against the level it comes in at (-60 .. 0 dB each way): the diagonal
+ * is the sound as it was, DEPTH turns the line toward flat about the band's own level (-14 dB, a tick on the axis), so the quiet
+ * is lifted and the loud pressed, within 24 dB up and 18 dB down; TILT moves the line up for the highs, down for the lows
+ * (thin: the high band's, bold: the low's) */
+static void graph_ott(const track_t *t, uint16_t c)
+{
+    int32_t gh = graph_ht, x0 = PANEL_X0 + 10, w = PANEL_W - 20, top = 8 * gh / 100, bot = 90 * gh / 100, h = bot - top, x, p, k;
+    int32_t m = ins_mixq(t->p[P_IMIX]);
+    p = ins_ott_p(t->p[P_IA]);
+    cv_rect(x0, bot + 2, w, 1, T_RAISE);
+    cv_rect(x0 - 2, top, 1, h + 3, T_RAISE);
+    cv_line(x0, bot, x0 + w, top, T_RAISE);              /* no change */
+    cv_rect(x0 + w * 46 / 60, bot + 1, 1, 4, T_DIM);     /* -14 dB */
+    for (k = 0; k < 2; k++) {                            /* the high band (thin), the low (bold) */
+        int32_t tl = ins_ott_tilt(t->p[P_IC]) * (k ? -1 : 1), py = 0;
+        for (x = 0; x <= w; x += 2) {
+            int32_t in = x * 60 / w - 60, d, out, y;     /* in: dB */
+            d = ((-14 - in) * p) / 128 + tl * 6 / 256;            /* the gain in dB: toward the level, the tilt on it */
+            d = clamp(d, -18, 24);
+            out = in + d;
+            y = bot - clamp((out + 60) * h / 60, 0, h);
+            if (x)
+                cv_line_t(x0 + x - 2, py, x0 + x, y, m ? c : T_DIM, k ? 2 : 1);
+            py = y;
+        }
+    }
+}
 static void graph_insert(const track_t *t, uint16_t c)
 {
+    if (clamp(t->p[P_ITYPE], 0, IT_N - 1) == IT_OTT) {
+        graph_ott(t, c);
+        return;
+    }
     if (clamp(t->p[P_ITYPE], 0, IT_N - 1) == IT_GRAIN) {
         graph_grain(t, c);
         return;

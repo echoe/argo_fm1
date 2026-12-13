@@ -25,7 +25,9 @@
 
 ## About this project
 
-Argo is a multi-engine synthesizer firmware for the M-VAVE FM-1 that is built off of Felucca, removing the samples and adding in different engines. In theory it should remain synced with the most recent Felucca version as I have time or notice, with the possibility of going a little further if I start adding too many things while Felucca is in a pause.
+Argo is a multi-engine synthesizer firmware for the M-VAVE FM-1 that is built off of Felucca, removing the samples and adding in different engines.
+
+It was built to remain synced with the most recent Felucca firmware, but as that has been fully archived, it may be migrated to using the new version as a base when/if possible.
 
 To install this on the FM-1, first connect the FM-1 to a computer by USB, open the
 [web installer](https://echoe.github.io/argo_fm1/webapp/installer) in Chrome or Edge, and press Install. No extra hardware is needed.
@@ -53,9 +55,7 @@ NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Boo
 
 Argo is built almost entirely with free generative AI, piggybacking off of the work of Felucca. 
 
-As is also true with Felucca, the
-design, features, sound design and direction are the maintainer's or the community's, and no generative AI is used for music,
-icons or artwork.
+As is also true with Felucca, the design, features, sound design and direction are the maintainer's or the community's, and no generative AI is used for music, icons or artwork.
 
 This README was initially written by AI as it edited the repo; it was then imperfectly hand-edited for clarity. If you see something that reads in a confusing way, please feel free to open an issue!
 
@@ -101,7 +101,8 @@ Argo is built off of Felucca but has many tweaks. The 'selling point' features a
 - A generative sequencer.
 - Greatly expanded and playable chord modes.
 - Different, more interesting synth engines.
-- Added tweaks to effects and general usage.
+- Tweaks to effects.
+- General workflow improvements.
 - No samples.
 
 We'll go through these in order.
@@ -118,7 +119,7 @@ The page that shows this 'Sequence' view is at the end of the SEQ menu. The P1 -
 
   A track shows how many sequences the chain is under the track header (/8 is no chain. x2 is a chain of 2. x3 is a chain of 3, etc). Each sequence in a chain has a dot on its left that shows that it's a part of the chain. The bottom of the screen also shows "CHAIN ON" or "CHAIN OFF" for the selected track. You can change the selected track using the algorithm knob; this will also show you notes for the first 16 steps of the selected sequence within that track.
 - To play different sequences in Song Mode, in the song mode ( click GLO ) the PRESETS knob changes the sequence that the selected cell plays. By default it'll play the sequence that the project was saved on, but you can choose any of the sequences within a track for it to play. It will display under the PAT option [knob 3]". The footer says what PRESETS does to hopefully remind you that you can do this. A song holds up to six such chosen sequences ("TOO MANY SEQ" is displayed otherwise) because of space limits. You can always play it in by hand if you need :)
-- SAVE keeps all of a project's sequences, as well as the sequence that is playing at the time you save. Fun fact: this lives in the flash the user sample slots had!
+- SAVE keeps all of a project's sequences, as well as the sequence that is playing at the time you save. Fun fact: this lives in the flash the user sample slots had. ... It's all a tradeoff.
 
 ## Preset changing per step
 
@@ -212,6 +213,7 @@ From Mini-Tone:
 - SWARM - Stacked analog modeling engine
 - FM-TONE - 4-operator visual FM engine
 - WAVETONE - 2-oscillator wavetable VA synth
+
 From Jiant:
 - DRUM-X - Microtonic-modeled drum engine.
 
@@ -244,7 +246,7 @@ SH-TONE controls/features in depth:
   - An ending LP/BP/HP filter.
 
 OPx controls/features in depth:
-  - 8 algorithms and then a user algorithm where you can pick exactly how much each operator feeds into each other operator.
+  - 8 'standard' algorithms and then a user algorithm where you can pick exactly how much each operator feeds into each other operator.
   - Different MODEs per operator: FM, FILTER FM, Wavefolding, Effect, Bypass, Mute.
   - Within the modes, different wavetables: SINE, SINE12(lower res), SINE8(lower res), TRI, SAW, SAWHD(higher res), SQUARE, SQRHD, Additive Saw/Square/Triangle, 8 further additive waves, and sample+hold, white, pink, and blue noise.
   - Effects: Peak and Shelf EQ, Phaser, Short Delay, Comb, Distortion, Drive, DEC, Waveshaper, punch
@@ -284,7 +286,7 @@ The keys still play notes so watch out if you're doing it live :)
 
 ### More INSERT effects
 
-We've added a GRAIN effect, COMB effect, and TAPE effect. This is to make up for the GRANULAR engine being removed [because it needed samples as an input]. They're pretty simple, but still fun!
+We've added a GRAIN effect (edit SIZE[2.5-38ms], PITCH[-12 to +12], and SPRAY[Variance]), a TAPE effect (edit DRIVE, WOW(/flutter), and TONE), COMB effect (edit FREQency, FeeDBacK, and DAMPing), and OTT ( edit **DEPTH**,how far each band is pulled toward its level, not at all to 4.5:1, **TIME**[how quickly it follows] and **TILT** [low or high filter]. Use the insert's MIX as the usual OTT "mix" knob.) 
 
 ### ELEK reverb
 
@@ -296,7 +298,7 @@ From Mini-Tone: the delay (the DLY page) is now a stereo ping-pong. The repeats 
 
 ### DJFX Looper mode
 
-Under the FX live mode, button 15 enables DJFX Looper mode. You can set it to loop, or set it to live speed up or slow down your loop.
+Under the FX live mode, button 15 enables DJFX Looper mode. You can set it to loop, or set it to live speed up or slow down your loop. Due to space constraints max loop size is 185ms.
 
 ## Tips and tricks
 
@@ -312,7 +314,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
-- 1.8.8 - Generative arpeggiator styles (FREE, DRIFT, POWER, ACID, EUCLID, BOUNCE, MOTIF, DRUMS on the GEN page's STYLE knob). From Mini-Tone: the ELEK reverb (REVERB TYPE ELEK, with its own two pages) and the stereo ping-pong delay (TIME in 16 note values and then milliseconds; MENU > AUDIO > PING PONG and DLY HALF). The sequence memory's % moved from beside the battery to the left of the display. To make room in the pool, PHYS has two voices (was three), OPX five (was six) and a shorter delay line for its SHORT DELAY and COMB (13.6 ms at the full rate, was 16.5).
+- 1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
 - 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
 - 1.8.6 - Sequence banks store notes in list format. 128 steps/pattern but it has to be lossy - there's % in the top right that says how filled the patterns are. LEAD engine updates to make the engine more accurate and well laid out. More functional synth1 preset import to LEAD presets. DJFX knob direction bugfix. Argo MIDI advertisement.
 - 1.8.5 - chorus is now juno-style, added comb filter insert effect, added DJFX-style loop mode to FX page, SEQ switch display fix, letting preset swaps be set to AUTO mode and not LOCK

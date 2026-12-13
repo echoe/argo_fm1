@@ -948,7 +948,7 @@ static __attribute__((noinline)) void dly_side_mix(int32_t *l, int32_t *r, uint3
  * recordings) comes after, so its edges stay sharp (no flanger feedback or phaser ringing smears them) and a STUT
  * repeats the processed sound. State in the pool, per track (ins[], ~650 B each); noinline, its own loops: the audio
  * ISR's inlined path gains one test per part (track_t ins_run) */
-enum { IT_OFF, IT_SOFT, IT_HARD, IT_FOLD, IT_FUZZ, IT_CRUSH, IT_PHASER, IT_FLANGER, IT_CHORUS, IT_GRAIN, IT_TAPE, IT_COMB, IT_N };
+enum { IT_OFF, IT_SOFT, IT_HARD, IT_FOLD, IT_FUZZ, IT_CRUSH, IT_PHASER, IT_FLANGER, IT_CHORUS, IT_GRAIN, IT_TAPE, IT_COMB, IT_OTT, IT_N };
 #define IL_LEN 256u                     /* FLANG / CHOR: the line, samples (a power of 2: masked) */
 static const uint8_t INS_HOLD[16] = {64, 48, 40, 32, 24, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2, 1};   /* CRUSH RATE */
 typedef struct {
@@ -972,6 +972,12 @@ typedef struct {
         uint32_t ph, dph;               /* the window's phase (0 .. half a cycle of sine_i) and its step */
         uint8_t on;
     } g[2];
+    struct {                            /* OTT */
+        int32_t f[4];                   /* the crossovers' low-passes, at x2048: the low / mid one twice, the mid / high one twice */
+        int32_t pk[3], env[3];          /* each band's peak over the block of 8, its follower (x2048) */
+        int32_t g[3], gs[3];            /* each band's gain, Q24, and its step a sample */
+        uint8_t c, on;                  /* the sample in the block of 8; the gains have started */
+    } ot;
 } ins_t;
 #define CL_LEN 1024u                    /* COMB: its line, samples: half of the track's SLICER buffer (sl_buf; Argo: 2048 before it was halved): the lowest tone 43 Hz */
 static ins_t ins[NTRK] __attribute__((section(".pool")));
@@ -1277,6 +1283,108 @@ static __attribute__((noinline)) void ins_comb(ins_t *s, const track_t *t, int16
     }
 }
 
+/* OTT: the multiband compressor the name stands for (Xfer's "over the top"), here as an INSERT. The sound is split into three bands,
+ * LOW below ~98 Hz, MID, HIGH above ~2.4 kHz (two one-pole low-passes each: the bands add back to the input exactly, MID is
+ * the difference of the two), and every band is pulled toward a level of its own on a straight line in dB: what is quieter than
+ * it is lifted (upward compression, up to 24 dB), what is louder is pressed (downward, up to 18 dB). The lines meet the level
+ * at a slope of 1 - p: DEPTH (A) is p, 0 to 0.78 (about 4.5:1), so 0 leaves the sound as it came. TIME (B) is how fast the
+ * gains follow, the pressing (attack, 0.15 .. 40 ms) and the lifting (release, 3 .. 400 ms) together; TILT (C) leans the bands,
+ * the lows and the highs against each other by up to 6 dB (the highs are the bright, fizzy part of the sound OTT is known for).
+ * The levels are followed over blocks of 8 samples (the peak of the band, a follower, log2 by a table), the gain is worked out
+ * once a block and ramped between: one multiply a band a sample for the gain, the rest is the crossovers. The bands'
+ * targets are -14 / -14 / -24 dB (full scale 32768), so a sustained note at about -12 dB passes at about its own level. The lift
+ * fades out toward the noise floor (from 2 to 32 in the sample's units, -84 .. -60 dB): a boost of what is only the filters'
+ * rounding would leave a DC and a hiss that never end. The filters keep 11 bits below the sample: the low crossover's states stop
+ * moving inside a dead zone about 142 wide (the multiply's rounding), +-0.07 of a sample at this scale, so rest is exactly 0 (with 4
+ * bits it was +-9, with 8 still enough to show as a 2 under TILT's +6 dB). */
+#define OT_XLO 24                       /* the crossovers' cutoff indexes: 98 Hz, 2444 Hz (CUTOFF_HZ) */
+#define OT_XHI 89
+static const int16_t OT_LG2[33] = {
+    0, 11, 22, 33, 44, 54, 63, 73, 82, 92, 100,
+    109, 118, 126, 134, 142, 150, 157, 165, 172, 179, 186,
+    193, 200, 207, 213, 220, 226, 232, 238, 244, 250, 256};
+static const int32_t OT_EX2[33] = {
+    65536, 66971, 68438, 69936, 71468, 73032, 74632, 76266,
+    77936, 79642, 81386, 83169, 84990, 86851, 88752, 90696,
+    92682, 94711, 96785, 98905, 101070, 103283, 105545, 107856,
+    110218, 112631, 115098, 117618, 120194, 122825, 125515, 128263,
+    131072};
+static const uint16_t OT_GA[16] = {     /* TIME: the gain pressed, a block's share (Q16), 0.15 .. 40 ms */
+    46035, 37109, 28679, 21456, 15671, 11249, 7976, 5606,
+    3916, 2724, 1890, 1308, 904, 624, 431, 297};
+static const uint16_t OT_GR[16] = {     /* TIME: the gain lifted, 3 .. 400 ms */
+    3854, 2805, 2036, 1476, 1069, 773, 559, 404,
+    292, 211, 152, 110, 79, 57, 41, 30};
+static const int16_t OT_T[3] = {3245, 3245, 2820};   /* the bands' levels, log2 Q8 of the sample value: -14 / -14 / -24 dB of 32768 */
+static inline int32_t ins_ott_p(int32_t a) { return (clamp(a, 0, 127) * 99) >> 7; }          /* DEPTH -> p, Q7: 0 .. 0.77 */
+static inline int32_t ins_ott_tilt(int32_t c) { return (((clamp(c, 0, 127) * 13) >> 7) - 6) * 43; }   /* TILT -> octaves of gain, Q8: +-6 dB in 13 parts */
+static inline int32_t ins_lg2(uint32_t v)                /* log2 of v >= 1, Q8: the leading bit and a table with a straight line between */
+{
+    uint32_t e = 31u - (uint32_t)__builtin_clz(v), m = e >= 10u ? (v >> (e - 10u)) & 1023u : (v << (10u - e)) & 1023u, i = m >> 5, f = m & 31u;
+    return (int32_t)(e << 8) + OT_LG2[i] + (((int32_t)OT_LG2[i + 1] - OT_LG2[i]) * (int32_t)f >> 5);
+}
+static inline int32_t ins_ex2(int32_t l)                 /* 2^(l / 256), Q16: l from -768 to 1024 */
+{
+    int32_t e = l >> 8, i = (l & 255) >> 3, f = l & 7, v = OT_EX2[i] + (((OT_EX2[i + 1] - OT_EX2[i]) * f) >> 3);
+    return e >= 0 ? v << e : v >> -e;
+}
+static __attribute__((noinline)) void ins_ott(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
+{
+    uint32_t i, j, tm = (uint32_t)clamp(t->p[P_IB], 0, 127) >> 3, ga = OT_GA[tm], gr = OT_GR[tm];
+    int32_t p = ins_ott_p(t->p[P_IA]), tl = ins_ott_tilt(t->p[P_IC]);
+    int32_t k1 = ins_lpk(OT_XLO), k2 = ins_lpk(OT_XHI);
+    if (!s->ot.on) {                                    /* the first block: unity gains */
+        for (j = 0; j < 3u; j++)
+            s->ot.g[j] = 1 << 24;
+        s->ot.on = 1;
+    }
+    for (i = 0; i < n; i++) {
+        int32_t x0 = b[i], x = clamp(x0, -131071, 131071) << 11, v, u, band[3], y = 0;
+        s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
+        v = mulq16(x - s->ot.f[0], (uint32_t)k1);       /* LOW: two one-pole low-passes (topology-preserving) at the low / mid crossover */
+        u = v + s->ot.f[0];
+        s->ot.f[0] = u + v;
+        v = mulq16(u - s->ot.f[1], (uint32_t)k1);
+        band[0] = v + s->ot.f[1];
+        s->ot.f[1] = band[0] + v;
+        v = mulq16(x - s->ot.f[2], (uint32_t)k2);       /* the same at the mid / high crossover: MID is the difference, HIGH what is left */
+        u = v + s->ot.f[2];
+        s->ot.f[2] = u + v;
+        v = mulq16(u - s->ot.f[3], (uint32_t)k2);
+        u = v + s->ot.f[3];
+        s->ot.f[3] = u + v;
+        band[1] = u - band[0];
+        band[2] = x - u;
+        for (j = 0; j < 3u; j++) {
+            int32_t a = band[j] < 0 ? -band[j] : band[j], g;
+            if (a > s->ot.pk[j])
+                s->ot.pk[j] = a;
+            s->ot.g[j] += s->ot.gs[j];
+            g = s->ot.g[j];
+            v = (band[j] + 1024) >> 11;                 /* the band at its own scale (rounded: a floor would leave a -1 at rest), times its gain: g Q24 = whole + fraction */
+            y += v * (g >> 24) + mulq16(v, (uint32_t)(g >> 8) & 0xFFFFu);
+        }
+        if ((++s->ot.c & 7u) == 0u) {                   /* every 8 samples: each band's level, its gain's goal, the ramp to it */
+            for (j = 0; j < 3u; j++) {
+                int32_t pk = s->ot.pk[j], e = s->ot.env[j], lg, gl, gt, gn;
+                s->ot.pk[j] = 0;
+                e += mulq16(pk - e, pk > e ? 22938u : 1966u);   /* the follower: 0.35 a block up, 0.03 down (~6 ms) */
+                s->ot.env[j] = e;
+                lg = ins_lg2((uint32_t)(e >> 11) + 1u);
+                gl = (((int32_t)OT_T[j] - lg) * p) >> 7;        /* the way to the level, by p */
+                if (gl > 0)                                     /* the lift fades out toward the noise floor: nothing at 2, all of it at 32 */
+                    gl = (gl * clamp((lg - 256) >> 2, 0, 256)) >> 8;
+                gl += j == 0u ? -tl : j == 2u ? tl : 0;
+                gt = ins_ex2(clamp(gl, -768, 1024)) << 8;
+                gn = s->ot.g[j];
+                gn += mulq16(gt - gn, gt < gn ? ga : gr);
+                s->ot.gs[j] = (gn - s->ot.g[j]) >> 3;
+            }
+        }
+        b[i] = pf_mix(x0, clamp(y, -262143, 262143), s->w);
+    }
+}
+
 /* the INSERT at rest at once (mix_part: TYPE turned OFF while the part was silent, its fade never ran) */
 static __attribute__((noinline)) void ins_rest(track_t *t)
 {
@@ -1314,6 +1422,8 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
         ins_comb(s, t, sl_buf[k], b, n, tw);
     else if (s->type == IT_TAPE)
         ins_tape(s, t, b, n, tw);
+    else if (s->type == IT_OTT)
+        ins_ott(s, t, b, n, tw);
     else if (s->type >= IT_PHASER)
         ins_swept(s, t, b, n, tw);
     else
