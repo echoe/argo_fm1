@@ -42,7 +42,7 @@
 #include "phys_symp.c"
 
 enum { PM_MODAL, PM_STRING, PM_MEMB, PM_SYMP, PM_COUNT };
-#define PHYS_POLY 3
+#define PHYS_POLY 2                /* (Argo: was 3: the pool is needed by the ELEK reverb) */
 /* output: model 1.0 -> this (VOICE_FS scale), then a soft knee; per model (a strike of all the modes in
  * phase peaks high but is short) */
 static const int32_t PHYS_GAIN[PM_COUNT] = {28000, 12000, 90000, 12000};
@@ -56,7 +56,7 @@ typedef struct {
     } u;
 } phys_slot_t;
 
-ENG_MEM_FITS("PHYS", sizeof(phys_slot_t) * PHYS_POLY);   /* (it sets ENG_MEM_PART) */
+ENG_MEM_FITS("PHYS", sizeof(phys_slot_t) * PHYS_POLY);
 
 static const char *const N_PHYS_MODEL[] = {"MODAL", "STRNG", "MEMB", "SYMP"};
 static const char *const N_PHYS_CHORD[] = {"OCT", "5TH", "4TH", "MAJ", "MIN", "SUS", "7TH", "ROOT", 0};

@@ -5,8 +5,10 @@
  *   density   DENS 0 nothing, 127 every step; a lower DENS plays a subset of what a higher one plays (the same loop)
  *   chord     CHORD 0 single notes; from 1 a fifth or a third, triads, sevenths, 9ths and quartals as it grows; all in the scale
  *   evolve    EVOLVE 0 the same loop every time; more changes more of the steps each loop
- *   algo      ALGO 0 the walk's own notes; at the marks the fifths, the bounce and the drum's pattern (the root on the
- *              even steps, an octave up on the odd, the even ones strong, the odd soft); between them a steady blend
+ *   style     the ALGO knob is the STYLE (its byte >> 4, 8 of them): FREE the walk's own notes; POWER, BOUNCE and DRUMS the fifths,
+ *              the bounce and the drum's pattern (the old marks 42 / 84 / 127 still land on them); DRIFT soft and sparse; ACID
+ *              16ths with the off-beat accents and a root pedal; EUCLID evenly spread hits that only grow with DENS; MOTIF an
+ *              8-step motif repeated; picking one loads its knobs and makes the pattern again
  *   play      only while the music plays, from the first step; the keys play as with the arp OFF; leaving GEN starts it over
  * Built and run by tests/run_tests.sh. */
 #define UI_TEST_NO_MAIN 1
@@ -185,15 +187,93 @@ int main(void)
     }
     bad += check("GEN: ALGO at the most the drum's pattern: the root on the even steps, an octave up on the odd, the even strong, the odd soft", ok);
 
+    /* styles: picking one loads its knobs and starts the pattern over; each plays in the scale, steadily loop after loop */
     t = gen_track();
-    gen_set[0][GS_ALGO] = 21;                              /* halfway between none and the fifths: a blend */
-    n = listen(t, 2, h, 1024);
-    ok = n == 2u * LOOP_N;
-    for (i = 0; i < LOOP_N; i++)
-        ok &= h[i].note == h[LOOP_N + i].note;             /* (EVOLVE 0: the blend is steady between loops) */
+    gen_style_pick(0, 4);
+    ok = gen_style_of(0) == 4u && gen_set[0][GS_DENS] == GSTYLE[4].dens && gen_set[0][GS_CHORD] == GSTYLE[4].chord &&
+         gen_set[0][GS_EVOLVE] == GSTYLE[4].evolve && !gen[0].ready;
+    gen_style_pick(0, 99);                                  /* (out of the list: the last) */
+    ok &= gen_style_of(0) == GEN_STYLES - 1u;
+    gen_set[0][GS_ALGO] = 255;                              /* (a damaged byte: the last, no overrun) */
+    ok &= gen_style_of(0) == GEN_STYLES - 1u;
+    gen_set[0][GS_ALGO] = 42; ok &= gen_style_of(0) == 2u;
+    gen_set[0][GS_ALGO] = 84; ok &= gen_style_of(0) == 5u;
+    gen_set[0][GS_ALGO] = 127; ok &= gen_style_of(0) == 7u;
+    bad += check("GEN STYLE: picking one loads its DENS, CHORD, EVOLVE and remakes the pattern; the old ALGO marks keep their algorithms", ok);
+
+    {
+        uint32_t s0;
+        ok = 1;
+        for (s0 = 0; s0 < GEN_STYLES; s0++) {
+            t = gen_track();
+            gen_style_pick(0, s0);
+            gen_set[0][GS_DENS] = 126; gen_set[0][GS_EVOLVE] = 0; gen_set[0][GS_CHORD] = 0;
+            n = listen(t, 2, h, 1024);
+            ok &= n >= LOOP_N;
+            for (i = 0; i < n; i++)
+                ok &= in_scale(t, h[i].note);
+            {
+                uint32_t j = 1;                             /* the loop's hits, then the same again (a rest keeps its place: by step) */
+                while (j < n && h[j].step > h[j - 1u].step)
+                    j++;
+                ok &= j < n && n >= 2u * j;
+                for (i = 0; i < j && 2u * j <= n; i++)
+                    ok &= h[i].note == h[j + i].note && h[i].step == h[j + i].step;
+            }
+        }
+    }
+    bad += check("GEN STYLE: every style plays in the scale, the same notes loop after loop at EVOLVE 0", ok);
+
+    t = gen_track(); gen_style_pick(0, 1);                  /* DRIFT: soft */
+    gen_set[0][GS_DENS] = 126; gen_set[0][GS_EVOLVE] = 0;
+    n = listen(t, 1, h, 1024);
+    for (ok = n > 0, i = 0; i < n; i++)
+        ok &= h[i].vel <= 84u;
+    t = gen_track(); gen_style_pick(0, 3);                  /* ACID: the off-beat 8ths (step 2 of each 4) strong, the rest not */
+    gen_set[0][GS_DENS] = 126; gen_set[0][GS_EVOLVE] = 0;
+    n = listen(t, 1, h, 1024);
+    for (ok &= n > 0, i = 0; i < n; i++)
+        ok &= (h[i].step & 3u) == 2u ? h[i].vel >= 111u : h[i].vel <= 96u;
+    bad += check("GEN STYLE: DRIFT stays soft; ACID accents the off-beat 8ths", ok);
+
+    {
+        uint32_t cnt[3], d, k;
+        for (k = 0; k < 3; k++) {                           /* EUCLID at DENS 24, 56, 126 (the same loop: a growing set of steps) */
+            static const uint8_t DD[3] = {24, 56, 126};
+            t = gen_track();
+            if (!k) { gen_style_pick(0, 4); gen_set[0][GS_EVOLVE] = 0; }
+            gen_set[0][GS_DENS] = DD[k];
+            t->arp_pos = 0xFFFFFFF; t->arp_idx = 0xFFFFFFFFu;
+            if (k) { gen_style_pick(0, 4); gen_set[0][GS_EVOLVE] = 0; gen_set[0][GS_DENS] = DD[k]; }
+            n = listen(t, 1, h, 1024);
+            cnt[k] = (uint32_t)__builtin_popcount(steps_mask(h, n));
+        }
+        ok = cnt[0] == 3u && cnt[1] == 7u && cnt[2] == LOOP_N;       /* 8 DENS to a hit */
+        t = gen_track(); gen_style_pick(0, 4); gen_set[0][GS_EVOLVE] = 0; gen_set[0][GS_DENS] = 56;   /* spread: no gap over 5 steps */
+        n = listen(t, 1, h, 1024); m0 = steps_mask(h, n);
+        for (d = 0, k = 0, i = 0; i < 2u * LOOP_N; i++) {
+            if ((m0 >> (i % LOOP_N)) & 1u) k = 0; else k++;
+            d = k > d ? k : d;
+        }
+        ok &= d <= 5u;
+        bad += check("GEN STYLE: EUCLID spreads its hits (no long gaps) and DENS only adds steps", ok);
+    }
+
+    t = gen_track(); gen_style_pick(0, 6);                  /* MOTIF: steps 8..15 repeat 0..7's rhythm, a degree or two off */
+    gen_set[0][GS_DENS] = 100; gen_set[0][GS_EVOLVE] = 0; gen_set[0][GS_CHORD] = 0;
+    n = listen(t, 1, h, 1024);
+    m0 = steps_mask(h, n);
+    ok = (m0 & 0xFFu) == ((m0 >> 8) & 0xFFu) && __builtin_popcount(m0 & 0xFFu) >= 3;
     for (i = 0; i < n; i++)
-        ok &= in_scale(t, h[i].note);
-    bad += check("GEN: ALGO between its marks blends: the same steady notes loop after loop, all in the scale", ok);
+        if (h[i].step >= 8u) {
+            uint32_t k;
+            for (k = 0; k < n; k++)
+                if (h[k].step == h[i].step - 8u) {
+                    int32_t dn = (int32_t)h[i].note - (int32_t)h[k].note;
+                    ok &= dn >= 0 && dn <= 5;               /* two scale degrees up (a third, or 0 at the top of the range) */
+                }
+        }
+    bad += check("GEN STYLE: MOTIF repeats its first 8 steps, rhythm and notes, a scale step or two higher", ok);
 
     /* play: only while the music plays, from the first step; keys play as with the arp off */
     t = gen_track();

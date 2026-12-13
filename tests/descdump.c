@@ -219,6 +219,22 @@ int main(void)
             putchar(']');
         }
     }
+    printf("],\n\"DTIME\":[");                           /* the delay TIME (F_DTIME): [value, text, unit, rank, a knob step up] */
+    {
+        static const int32_t dv[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 100, 999, 1000, 1014, 1015, 1016, 1100, 1500, 1501};
+        const param_desc_t *d = &GP[G_DTIME];
+        for (i = 0; i < sizeof dv / sizeof dv[0]; i++) {
+            char val[12];
+            const char *unit;
+            val[0] = 0;
+            param_format(d, dv[i], val, &unit);
+            printf("%s[%d,", i ? "," : "", (int)dv[i]);
+            js_str(val);
+            putchar(',');
+            js_str(unit && fmt_named == 0 ? unit : "");
+            printf(",%d,%d]", (int)enum_rank(d, dv[i]), (int)param_turn(d, dv[i], 1));
+        }
+    }
     printf("],\n\"SHOWN\":[");                         /* #48: the values as a knob steps them (params.c param_turn), */
     {                                                   /* every F_ENUM: [scope, index, the names from the left end] */
         for (k = 0, e = 0; k < (uint32_t)P_E0 + G_COUNT; k++) {

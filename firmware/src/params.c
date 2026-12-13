@@ -11,10 +11,16 @@ static const char *const N_LPOL[] = {"BI", "UNI"};
 static const char *const N_AMODE[] = {"OFF", "UP", "DN", "UPDN", "RND", "ORD", "REPEAT",   /* (append-only: seq.c AM_*) */
                                        "DNUP", "UP+8", "CONV", "DIVG", "PINKY", "THUMB", "WALK", "CHORD", "GEN"};
 static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR"};
-/* the delay's TIME (G_DTIME): N_DIV's ten (their values kept), then 1.5.1's dotted ones appended (stored values:
- * append-only). A list of its own: ARP RATE, SEQ DIV and LFO SYNC keep N_DIV's ten (fx.c delay_samples) */
+/* The delay's TIME (G_DTIME, F_DTIME; Mini-Tone's, with Argo's stored values kept): 0..9 the note values of N_DIV, 10 1/8D, 11 1/16D,
+ * 12 1/4D (1.5.1), then 13 1/32D, 14 1/2D, 15 1/1D (1.8.8) (the dotted ones: 1.5 x the note), and from 16 milliseconds: v - 15 ms,
+ * 1 .. 1486 (the line holds 1.49 s). The knob goes longest first through the 16 note values (DTIME_ORDER), then on into the
+ * milliseconds, 1 ms up. A list of its own: ARP RATE, SEQ DIV and LFO SYNC keep N_DIV's ten (fx.c delay_samples) */
 static const char *const N_DTIME[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR",
-                                      "1/8D", "1/16D", "1/4D"};
+                                       "1/8D", "1/16D", "1/4D", "1/32D", "1/2D", "1/1D"};
+#define DTIME_NOTES 16
+#define DTIME_MAX (DTIME_NOTES - 1 + 1486)
+static const uint8_t DTIME_ORDER[DTIME_NOTES] = {9, 8, 15, 7, 14, 6, 12, 0, 10, 1, 11, 4, 2, 13, 5, 3};
+                                                /* 4BAR 2BAR 1/1D 1/1 1/2D 1/2 1/4D 1/4 1/8D 1/8 1/16D 8T 1/16 1/32D 16T 1/32 */
 static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
                                     "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
@@ -53,12 +59,14 @@ static const char *const N_MIDI_INPUT[] = {"USB", "TRS"};
 static const char *const N_ROUTE[] = {"CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16", "TRACK"};
 static const char *const N_NOTE[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const N_DASH[] = {"--"};
-static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: the reverb bus's model (fx.c) */
+static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "ELEK"};   /* G_RTYPE: the reverb bus's model (fx.c); ELEK (Mini-Tone): rev_elek */
 static const char *const N_GO[] = {"--", "GO"};
 static const char *const N_SLCR[] = {"OFF", "GATE", "STUT"};      /* SL_OFF .. SL_STUT (slicer.c; a stored 3, the retired GRAIN, loads as OFF: param_fit) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */
 /* the INSERT's types (1.5, fx.c IT_*; append-only: stored). Its three values A B C mean what the type says (ins_desc) */
-static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "GRAIN", "TAPE", "COMB"};
+static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "GRAIN", "TAPE", "COMB", "OTT"};
+/* OTT: TILT, -6 .. +6 dB in 13 even parts (fx.c ins_ott_tilt; 64 is 0): the lows against the highs */
+static const char *const N_ITILT[] = {"-6", "-5", "-4", "-3", "-2", "-1", "0", "+1", "+2", "+3", "+4", "+5", "+6", 0};
 /* COMB: FDBK, -96 .. +96 % in 33 even parts (fx.c ins_comb; 64 is 0): a negative one gives the odd harmonics only */
 static const char *const N_ICFB[] = {"-96", "-90", "-84", "-78", "-72", "-66", "-60", "-54", "-48", "-42", "-36", "-30", "-24",
                                      "-18", "-12", "-6", "0", "+6", "+12", "+18", "+24", "+30", "+36", "+42", "+48", "+54",
@@ -199,22 +207,23 @@ static const param_desc_t TP[P_COUNT] = {
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
- * LPF, the swept ones RATE DEPTH FDBK, GRAIN SIZE PITCH SPRAY, TAPE DRIVE WOW TONE; OFF TP's own */
+ * LPF, the swept ones RATE DEPTH FDBK, GRAIN SIZE PITCH SPRAY, TAPE DRIVE WOW TONE, COMB FREQ FDBK DAMP, OTT DEPTH TIME TILT; OFF TP's own */
 #define PU(l, f, df, n, u) {l, f, 0, 127, df, n, u}
-static const param_desc_t INS_DESC[6][3] = {
+static const param_desc_t INS_DESC[7][3] = {
     {PU("DRIVE", F_PCT, 64, 0, 0), PU("TONE", F_CUTOFF, 96, 0, 0), PU("LEVEL", F_DB, 96, 0, 0)},
     {PU("BITS", F_INT, 64, N_IBITS, 0), PU("RATE", F_INT, 96, N_IRATE, "Hz"), PU("LPF", F_CUTOFF, 96, 0, 0)},
     {PU("RATE", F_LFOHZ, 64, 0, 0), PU("DEPTH", F_PCT, 96, 0, 0), PU("FDBK", F_PCT, 96, 0, 0)},
     {PU("SIZE", F_INT, 64, N_ISIZE, "ms"), PU("PITCH", F_INT, 64, N_IPITCH, "st"), PU("SPRAY", F_PCT, 48, 0, 0)},
     {PU("DRIVE", F_PCT, 40, 0, 0), PU("WOW", F_PCT, 40, 0, 0), PU("TONE", F_CUTOFF, 100, 0, 0)},
     {PU("FREQ", F_CUTOFF, 64, 0, 0), PU("FDBK", F_INT, 96, N_ICFB, "%"), PU("DAMP", F_CUTOFF, 96, 0, 0)},
+    {PU("DEPTH", F_PCT, 102, 0, 0), PU("TIME", F_PCT, 64, 0, 0), PU("TILT", F_INT, 64, N_ITILT, "dB")},
 };
 #undef PU
 static const param_desc_t *ins_desc(int32_t type, uint32_t k)
 {
     if (type <= 0 || type >= (int32_t)NELEM(N_ITYPE))
         return &TP[P_IA + k];
-    return &INS_DESC[type < 5 ? 0 : type == 5 ? 1 : type == 9 ? 3 : type == 10 ? 4 : type == 11 ? 5 : 2][k];   /* (IT_SOFT .. IT_FUZZ, IT_CRUSH, the swept ones, IT_GRAIN, IT_TAPE) */
+    return &INS_DESC[type < 5 ? 0 : type == 5 ? 1 : type == 9 ? 3 : type == 10 ? 4 : type == 11 ? 5 : type == 12 ? 6 : 2][k];   /* (IT_SOFT .. IT_FUZZ, IT_CRUSH, the swept ones, IT_GRAIN, IT_TAPE, IT_COMB, IT_OTT) */
 }
 
 static const char *const N_CMODE[] = {"I", "II", "I+II", 0};   /* the chorus: the Juno-60 / 106 switches (G_CRATE) */
@@ -223,7 +232,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_SWING] = PD("SWG", F_PCT, 0, 100, 0),
     [G_CLOCK] = PE("CLK", N_CLOCK, 0),
     [G_TUNE] = PD("TUNE", F_INT, -50, 50, 0),     /* cents; edited on MENU > AUDIO TUNE (1.2: menu_items.c MI_TUNE) */
-    [G_DTIME] = PE("TIME", N_DTIME, 1),
+    [G_DTIME] = {"TIME", F_DTIME, 0, DTIME_MAX, 1, N_DTIME, 0},
     [G_DFDBK] = PD("FDBK", F_PCT, 0, 120, 60),
     [G_DCOLOR] = PD("COLR", F_PCT, 0, 127, 70),
     [G_DMIX] = PD("MIX", F_PCT, 0, 127, 90),
@@ -391,25 +400,39 @@ static int32_t enum_step(const param_desc_t *d, int32_t from, int32_t v)
  * -> the shown order of d's values (index: position, entry: value), 0 = the values' own order */
 static const uint8_t DIV_ORDER[10] = {9, 8, 7, 6, 0, 1, 4, 2, 5, 3};   /* 4BAR 2BAR 1/1 1/2 1/4 1/8 8T 1/16 16T 1/32 */
 static const uint8_t SLDIV_ORDER[6] = {0, 3, 1, 4, 2, 5};              /* 1/8 8T 1/16 16T 1/32 32T */
-static const uint8_t DTIME_ORDER[13] = {9, 8, 7, 6, 12, 0, 10, 1, 11, 4, 2, 5, 3};   /* 4BAR 2BAR 1/1 1/2 1/4D 1/4 1/8D
-                                                                                      * 1/8 1/16D 8T 1/16 16T 1/32 */
+
 static const uint8_t *enum_order(const param_desc_t *d)
 {
-    return d->names == N_DIV ? DIV_ORDER : d->names == N_SLDIV ? SLDIV_ORDER : d->names == N_DTIME ? DTIME_ORDER : 0;
+    return d->names == N_DIV ? DIV_ORDER : d->names == N_SLDIV ? SLDIV_ORDER : 0;
 }
 static int32_t enum_rank(const param_desc_t *d, int32_t v)   /* v's place in the shown order (+ min): the gauges */
 {
     const uint8_t *o = enum_order(d);
     int32_t r;
+    if (d->fmt == F_DTIME) {                          /* the 16 note values in DTIME_ORDER, then the milliseconds (rank = value) */
+        for (r = 0; v < DTIME_NOTES && r < DTIME_NOTES; r++)
+            if (DTIME_ORDER[r] == v)
+                return r;
+        return v;
+    }
     for (r = 0; o && r < d->max - d->min; r++)
         if (o[r] == v - d->min)
             break;
     return o ? r + d->min : v;
 }
 /* a knob turned `steps` (signed) from v: clamped, over the shown order, past aliases (enum_step) */
+/* the delay TIME's gauge (ui.c RATIO): the 16 note values (their rank, enum_rank) fill the first 40 %, the milliseconds the rest, of 1000 */
+static int32_t dtime_ratio(int32_t rank)
+{
+    return rank < DTIME_NOTES ? rank * 400 / (DTIME_NOTES - 1) : 400 + (rank - DTIME_NOTES) * 600 / (DTIME_MAX - DTIME_NOTES);
+}
 static int32_t param_turn(const param_desc_t *d, int32_t v, int32_t steps)
 {
     const uint8_t *o = enum_order(d);
+    if (d->fmt == F_DTIME) {                          /* a step along the ranks: the note values, then the milliseconds */
+        int32_t r = clamp(enum_rank(d, v) + steps, 0, d->max);
+        return r < DTIME_NOTES ? DTIME_ORDER[r] : r;
+    }
     if (o)
         return o[clamp(enum_rank(d, v) - d->min + steps, 0, d->max - d->min)] + d->min;
     if (d->names == ESYNC_NAMES) {                    /* ENV SYNC: a note value a step (the first value showing it) */
@@ -496,6 +519,18 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
         }
         *unit = "st";
         break;
+    case F_DTIME:
+        if (v < DTIME_NOTES) {
+            fmt_named = 1;
+            str_cpy(val, N_DTIME[v < 0 ? 0 : v], 6);
+        } else if (v - (DTIME_NOTES - 1) < 1000) {
+            fmt_int(val, v - (DTIME_NOTES - 1));
+            *unit = "ms";
+        } else {
+            fmt_fix(val, (v - (DTIME_NOTES - 1)) / 10, 2);
+            *unit = "s";
+        }
+        break;
     case F_ENUM:
         str_cpy(val, d->names[v < d->min ? d->min : v > d->max ? d->max : v], 7);
         if (d->unit)
@@ -514,6 +549,19 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
     case F_STEPS:
         fmt_int(val, v);                              /* (1.9: no unit: "128 STEP" does not fit a card, the label says LEN) */
         break;
+    case F_REVDEC: {                                  /* ELEK's decay: the reverb time, 127 infinite */
+        uint32_t ms10 = TIME_MS_X10[v & 127];
+        if (v >= 127) {
+            str_cpy(val, "INF", 6);
+        } else if (ms10 < 10000u) {
+            fmt_int(val, (int32_t)((ms10 + 5u) / 10u));
+            *unit = "ms";
+        } else {
+            fmt_fix(val, (int32_t)(ms10 / 100u), 2);
+            *unit = "s";
+        }
+        break;
+    }
     default:
         if (d->names) {                               /* F_INT with a 0-terminated name list: the range */
             uint32_t k = 0;                           /* split evenly over the names (engine desc hooks) */
@@ -531,14 +579,31 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
     }
 }
 
+/* The ELEK reverb's values (fx.c rev_elek; the pages ELEK REV and ELEK REV 2, scope SC_REVX): PRE the pre-delay in ms, DEC
+ * the reverb time (the table of the envelopes' times, 127 INF), FRQ the shelving frequency in the feedback (F_CUTOFF), GAIN
+ * the shelf's gain above it (127: none), HPF and LPF the filters in front of the reverb (F_CUTOFF), VOL the return. Kept
+ * with the settings (settings_persist.c), not the project: one reverb for the device */
+enum { RV_PRE, RV_DEC, RV_FRQ, RV_GAIN, RV_HPF, RV_LPF, RV_VOL, RV_N };
+static const int16_t RVX_DEF[RV_N] = {15, 105, 90, 64, 20, 127, 100};
+static int16_t rvx_p[RV_N] = {15, 105, 90, 64, 20, 127, 100};
+static const param_desc_t RVX_DESC[RV_N] = {
+    [RV_PRE] = {"PRE", F_INT, 0, 190, 15, 0, "ms"},
+    [RV_DEC] = {"DEC", F_REVDEC, 0, 127, 105, 0, 0},
+    [RV_FRQ] = {"FRQ", F_CUTOFF, 0, 127, 90, 0, 0},
+    [RV_GAIN] = {"GAIN", F_PCT, 0, 127, 64, 0, 0},
+    [RV_HPF] = {"HPF", F_CUTOFF, 0, 127, 20, 0, 0},
+    [RV_LPF] = {"LPF", F_CUTOFF, 0, 127, 127, 0, 0},
+    [RV_VOL] = {"VOL", F_PCT, 0, 127, 100, 0, 0},
+};
+
 /* ------------------------------------------------------------ pages --- */
 enum { FAM_HOME, FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_GLO, FAM_SAVE, FAM_ARP, FAM_SEQ, FAM_TRK,
        FAM_COUNT };
-enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACKS page (ui_input.c tracks_edit) */
+enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK, SC_REVX };   /* SC_TRK: the TRACKS page (ui_input.c tracks_edit); SC_REVX: the ELEK reverb's values (rvx_p) */
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
        GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS, GR_SEQS, GR_GENS, GR_CPK, GR_SLCR2,
-       GR_OPXL, GR_OPXE, GR_OPXV, GR_OPXK, GR_OPXP, GR_OPXF };   /* GR_OPXL..: the OPX engine's pages, a range (ui_fm6op.c xop_page) */   /* GR_SLCR2 (Argo): SLICER 2, the USER pattern's 16-step grid */   /* GR_SEQS (1.6): SEQ > SEQUENCE, the eight sequences of each track */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_OPXL, GR_OPXE, GR_OPXV, GR_OPXK, GR_OPXP, GR_OPXF, GR_REVX };   /* GR_OPXL..: the OPX engine's pages, a range (ui_fm6op.c xop_page) */   /* GR_SLCR2 (Argo): SLICER 2, the USER pattern's 16-step grid */   /* GR_SEQS (1.6): SEQ > SEQUENCE, the eight sequences of each track */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
 
 typedef struct {
     const char *title;
@@ -561,7 +626,9 @@ static const page_t PAGES[] = {
     {"INSERT", FAM_FX, SC_TRACK, GR_INS, {P_ITYPE, P_IA, P_IB, P_IC}},   /* 1.5: the track's INSERT (fx.c) */
     {"INSERT 2", FAM_FX, SC_TRACK, GR_INS, {P_IMIX, 0xFF, 0xFF, 0xFF}},  /* .. its dry / wet */
     {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
-    {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, 0xFF}},   /* TYPE: ROOM / SPRING / HALL */
+    {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, 0xFF}},   /* TYPE: ROOM / SPRING / HALL / ELEK */
+    {"ELEK REV", FAM_FX, SC_REVX, GR_REVX, {RV_PRE, RV_DEC, RV_FRQ, RV_GAIN}},     /* REVERB TYPE ELEK only (ui.c page_visible) */
+    {"ELEK REV 2", FAM_FX, SC_REVX, GR_REVX, {RV_HPF, RV_LPF, RV_VOL, 0xFF}},
     {"CHORUS", FAM_FX, SC_GLOBAL, GR_NONE, {G_CRATE, G_CDEPTH, 0xFF, 0xFF}},
     {"SCL", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_QUANT, P_TRANS}},
     {"CHORD", FAM_SCL, SC_TRACK, GR_CHORD, {P_CHRD, P_VOIC, 0xFF, 0xFF}},   /* SCL again: the chord keys (chord.c) */
@@ -684,6 +751,10 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->scope == SC_STEP || pg->scope == SC_TRK) {
         *valp = 0;
         return 0;
+    }
+    if (pg->scope == SC_REVX) {
+        *valp = &rvx_p[id % RV_N];
+        return &RVX_DESC[id % RV_N];
     }
     if (pg->scope == SC_GLOBAL) {
         *valp = &song.g[id];

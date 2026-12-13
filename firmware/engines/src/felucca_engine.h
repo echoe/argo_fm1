@@ -72,7 +72,8 @@
 /* ------------------------------------------------------- parameters --- */
 enum {
     F_INT, F_PCT, F_BIPCT, F_TIME, F_LFOHZ, F_CUTOFF, F_DB, F_SEMI, F_ENUM, F_BPM, F_NOTE,
-    F_ONOFF, F_OCT, F_STEPS
+    F_ONOFF, F_OCT, F_STEPS, F_REVDEC,    /* F_REVDEC: the ELEK reverb's decay: a time, 127 = INF (params.c) */
+    F_DTIME               /* F_DTIME: the delay's TIME: 16 note values, then milliseconds (params.c N_DTIME) */
 };
 
 typedef struct {

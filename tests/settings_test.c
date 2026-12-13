@@ -20,6 +20,10 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "../firmware/src/gfx.c"
 #include "../firmware/src/panel.c"
 static void settings_save(void) {}
+#define RV_N 7u                                  /* (params.c: the ELEK reverb's values, kept with the settings: settings_persist.c) */
+static int16_t rvx_p[RV_N];
+static const struct { int16_t min, max; } RVX_DESC[RV_N] = {{0, 190}, {0, 127}, {0, 127}, {0, 127}, {0, 127}, {0, 127}, {0, 127}};
+static const int16_t RVX_DEF[RV_N] = {15, 105, 90, 64, 20, 127, 100};
 #if __has_include("../firmware/src/favorites.c")
 #include "../firmware/src/favorites.c"
 #endif

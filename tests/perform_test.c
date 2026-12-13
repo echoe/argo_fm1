@@ -1157,16 +1157,16 @@ static int test_throw(void)
     bad += check("TIME 1/4D: fits from 61 BPM, clamps to 65535 samples at 60 and below; the external clock's quarter", ok);
     {   /* the list: append-only, its own; the knob longest first; ARP RATE / SEQ DIV keep ten */
         const param_desc_t *d = &GP[G_DTIME];
-        static const uint8_t SHOWN[13] = {9, 8, 7, 6, 12, 0, 10, 1, 11, 4, 2, 5, 3};
+        static const uint8_t SHOWN[16] = {9, 8, 15, 7, 14, 6, 12, 0, 10, 1, 11, 4, 2, 13, 5, 3};   /* (1.8.8: + 1/1D, 1/2D, 1/32D) */
         int32_t x = 9;
-        ok = d->max == 12 && d->names[1][0] == '1' && d->names[1][2] == '8' && !d->names[1][3] && d->names[9][0] == '4' &&
+        ok = d->max == DTIME_MAX && d->fmt == F_DTIME && d->names[1][0] == '1' && d->names[1][2] == '8' && !d->names[1][3] && d->names[9][0] == '4' &&
              TP[P_ARATE].max == 9 && TP[P_SDIV].max == 9 && TP[P_ARATE].names == TP[P_SDIV].names;
-        for (v = 0; v < 13u; v++) {
+        for (v = 0; v < 16u; v++) {
             ok &= x == SHOWN[v];
             x = param_turn(d, x, 1);
         }
-        ok &= x == 3 && param_turn(d, 0, -1) == 12 && param_turn(d, 0, 1) == 10;
-        bad += check("TIME list: 10 1/8D, 11 1/16D, 12 1/4D appended; knob 4BAR .. 1/2 1/4D 1/4 1/8D 1/8 1/16D 8T .. 1/32", ok);
+        ok &= x == 16 && param_turn(d, 0, -1) == 12 && param_turn(d, 0, 1) == 10;   /* (past 1/32: 1 ms) */
+        bad += check("TIME list: 10 1/8D, 11 1/16D, 12 1/4D appended (1.8.8: 13 1/32D, 14 1/2D, 15 1/1D, then ms); knob 4BAR .. 1/1D 1/1 1/2D 1/2 1/4D 1/4 1/8D 1/8 1/16D 8T .. 1/32", ok);
     }
     {   /* the delay itself at 1/8D: a burst comes back 16537 samples later */
         uint32_t first = 0;

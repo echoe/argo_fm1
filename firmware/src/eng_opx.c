@@ -43,9 +43,12 @@
 #define OPX_DLY 2816u            /* (OPX Solo, 0.2.0: its one part's region is ENG_MEM_PART 37992: a voice's line 63.9 ms
                                   * at the full rate; SHORT DELAY's longer TIMEs run it slower, to 300 ms) */
 #else
-#define OPX_DLY 728u             /* M2b (768 since M4, 736 M5a: EG2 EG3 LFO2 LFO3 took 72 bytes a note; 728 M5b: the filter 20): a voice's delay line (int16, SHORT DELAY / COMB), after the six notes in its part: the region full to the byte (692-byte notes) */
+#define OPX_DLY 600u             /* a voice's delay line (int16, SHORT DELAY / COMB), after the notes in its part (Argo: was 728 (M2b, 768 since M4, 736 M5a, 728 M5b),
+                                  * the region full to the byte with six notes; 600 puts OPX's 5 x (508 + 2 x 600) = 8540 B under PHYS's 8592, which then sets
+                                  * ENG_MEM_PART: 4928 B of the pool back. A line of 13.6 ms at the full rate (was 16.5); longer TIMEs run it slower, as before;
+                                  * COMB's lowest pitch is 74 Hz (was 61) */
 #endif
-#define OPX_POLY 6               /* engine_t.poly: as FM6, until the target's cost is measured */
+#define OPX_POLY 5               /* engine_t.poly (Argo: was 6, as FM6: the pool is needed by the ELEK reverb) */
 #define OPX_NOP 4                /* OPX-4: four operators, one per knob */
 #define OPX_NALG 8               /* preset algorithms (the classic four-operator set); 8 = USER */
 #define OPX_USER 8u
@@ -913,7 +916,7 @@ static opx_note_t *opx_note_of(track_t *t, voice_t *v)
     i = (uint32_t)(v - t->v);
     return i < OPX_POLY ? (opx_note_t *)ENG_MEM(t - trk) + i : 0;
 }
-/* voice v's delay line (SHORT DELAY, COMB): OPX_DLY samples after the part's six notes */
+/* voice v's delay line (SHORT DELAY, COMB): OPX_DLY samples after the part's OPX_POLY notes */
 static int16_t *opx_dline(track_t *t, voice_t *v)
 {
     return (int16_t *)((opx_note_t *)ENG_MEM(t - trk) + OPX_POLY) + (uint32_t)(v - t->v) % OPX_POLY * OPX_DLY;
