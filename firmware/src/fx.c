@@ -1339,7 +1339,7 @@ static __attribute__((noinline)) void ins_ott(ins_t *s, const track_t *t, int32_
         s->ot.on = 1;
     }
     for (i = 0; i < n; i++) {
-        int32_t x0 = b[i], x = clamp(x0, -131071, 131071) << 11, v, u, band[3], y = 0;
+        int32_t x0 = b[i], x = clamp(x0, -131071, 131071) * 2048, v, u, band[3], y = 0;
         s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
         v = mulq16(x - s->ot.f[0], (uint32_t)k1);       /* LOW: two one-pole low-passes (topology-preserving) at the low / mid crossover */
         u = v + s->ot.f[0];

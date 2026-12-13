@@ -74,6 +74,7 @@ enum { OPX_C_OFF, OPX_C_MW, OPX_C_PW, OPX_C_PWP, OPX_C_PWM, OPX_C_PEDAL, OPX_C_N
  * TOUCH, POLY AFTER */
 enum { OPX_VS_EG1 = 10, OPX_VS_LFO3 = 15, OPX_VS_CCU = 16, OPX_VS_CCB = OPX_VS_CCU + 119, OPX_VS_AT = OPX_VS_CCB + 119,
        OPX_VS_PAT, OPX_NVS };
+_Static_assert(OPX_NVS == 256u, "a V.PATCH source is a byte (opx_vpp_t.src) and the list fills it: if it grows it no longer fits, if it shrinks a stored src past the end must be rejected again where the virtual patches are read (opx_build_mod)");
 /* M5: V.PATCH destinations (the Destination List, p.89-90, in its order), scope and destination as one index: OFF;
  * PROG's 16; OP1..4's 39 each; EG1..3's 4 each; LFO1..3's 4 each; FILTER's 2; FX1..3's 4 each; ARP's 3; SEQ's 1 */
 enum { OPX_VD_PROG = 1, OPX_VD_OP = 17, OPX_VD_EG = OPX_VD_OP + OPX_NOP * 39, OPX_VD_LFO = OPX_VD_EG + 12,
@@ -404,7 +405,7 @@ static void opx_build_mod(const opx_patch_t *pt, opx_rt_t *r)
     }
     for (r->nvp = 0, i = 0; i < OPX_NVP; i++) {      /* M5: the virtual patches that do something */
         const opx_vpp_t *q = &pt->vp[i];
-        if (!q->src || q->src >= OPX_NVS || !q->amt || !opx_vd_on(q->dst))
+        if (!q->src || !q->amt || !opx_vd_on(q->dst))   /* (a source is a byte and the list fills it: every value but 0, OFF, is one; OPX_NVS == 256 below) */
             continue;
         r->vp[r->nvp].src = q->src, r->vp[r->nvp].ctrl = (uint8_t)(q->ctrl < OPX_NCTRL ? q->ctrl : 0u);
         r->vp[r->nvp].dst = q->dst;
@@ -2086,7 +2087,7 @@ static void opx_render(track_t *t, voice_t *v, int32_t *out, uint32_t len, const
             uint64_t q = ((uint64_t)((uint32_t)fm6_freq(x) << 8) * fq) >> 16;
             f = q > OPX_FCMAX ? OPX_FCMAX : (uint32_t)q;
         } else if (d) {                              /* (FIXED: its frequency moved; below 0.45 of the sample rate) */
-            uint64_t q = ((uint64_t)f * (uint32_t)fm6_exp2(clamp(d, -20 << 24, 5 << 24) - (9 << 24))) >> 15;
+            uint64_t q = ((uint64_t)f * (uint32_t)fm6_exp2(clamp(d, -(20 << 24), 5 << 24) - (9 << 24))) >> 15;
             f = q > OPX_FCMAX ? OPX_FCMAX : (uint32_t)q;
         }
         inc[k] = f;
