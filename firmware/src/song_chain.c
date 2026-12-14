@@ -20,7 +20,7 @@ typedef struct {
     uint8_t qnt[NTRK];                       /* each track's QUANTIZE (P_SQNT) as saved */
     motion_store_t motion;
 } chain_pattern_t;
-static chain_config_t chain_config;
+static chain_config_t chain_config __attribute__((unused));
 #define CHAIN_ALT 6u                         /* 1.6: sequences chosen on lanes (other than the one a project was saved on): sources of
                                               * their own, one per (project, track, sequence) the song uses */
 #define CHAIN_NOALT 0xFFu

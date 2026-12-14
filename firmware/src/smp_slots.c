@@ -25,7 +25,7 @@ typedef struct {
     uint32_t data_len, crc, rsv2[2];
     smp_zone_t zone[16];
 } smp_user_hdr_t;
-static smp_zone_t usr_zone[SMP_USER_SLOTS][16];
+static smp_zone_t usr_zone[SMP_USER_SLOTS][16] __attribute__((unused));
 static uint8_t usr_nz[SMP_USER_SLOTS];
 #ifndef SMP_USER_XIP
 #define SMP_USER_XIP(k) fm1_xip_ptr(SMP_USER_BASE + (k) * SMP_USER_SIZE)

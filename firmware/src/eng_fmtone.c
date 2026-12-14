@@ -207,7 +207,7 @@ static void fmt_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     int32_t pr, norm, fb1, fb2, adj, dx1, dy1, fi1, fi2;
     int32_t fcut = clamp(p[P_FM4_SUS], 0, 127), fres = clamp(p[P_FM4_REL], 0, 127);
     uint32_t pc, pa, p1, p2, ic, iaa, i1, i2, fty = (uint32_t)p[P_FTYPE] % 3u, fon = fcut < 127 || fres > 0 || fty;
-    rsvf_t rf;
+    rsvf_t rf = {0};
     if (!S)
         return;
     if (n > CTL)

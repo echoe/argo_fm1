@@ -170,6 +170,9 @@ int main(void) {
     bad += check("interleaved realtime preserves every CC, with no DMA/queue drops", cc_ok && cc_seen == cc_sent && !um.drops && !midi_in_overflow && um.bytes == bytes_sent);
     bad += check("TRS is polled at 2 kHz throughout nested audio", rx_polls >= 20000u && rx_polls <= 20020u);
 #else
+    (void)clock_timing_ok;
+    (void)cc_ok;
+    (void)cc_sent;
     bad += check("UART-disabled build never polls or queues TRS input", !rx_polls && !mi_w);
 #endif
     bad += check("USB MIDI remains deferred during audio while USB audio is serviced", usb_deferred_ok && usb_polls && uac_polls);

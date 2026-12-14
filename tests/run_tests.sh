@@ -201,7 +201,8 @@ OUT=build/host
 mkdir -p "$OUT"
 # the hardware layer: firmware/hal, then felucca-bsp (firmware/bsp: chip/, boards/fm1/), as tools/build.py
 HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"   # (src: uac_fir.h, which bsp/chip/usb.c includes)
-CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
+# Old run only blocks unused functions, we make this also block vars below: -CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
+CC="${CC:-cc} -O1 -Wall -Wno-unused-function -Wno-unused-variable $HALI"
 SMPF="-DFELUCCA_SMPENG=1 -DFELUCCA_USERSMP=1"   # the sample engines SAMPLE / GRAIN / SLICE and the user sample slots: retired in the default build (core.h FELUCCA_SMPENG)
 [ -f build/gen/felucca_samples.h ] || python3 tools/gen_samples.py build/gen/felucca_samples.h > /dev/null   # (build.py makes it only with FELUCCA_SMPENG=1: the SMPF tests need it)
 fail=0

@@ -277,7 +277,7 @@ static const cpack_f_t CPK_F[] = {
 #define CPK_N (CPK_NF + CPK_USER)                       /* the packs the page lists: the built in ones, then the user's */
 static cpack_t cpk;                                     /* what the black keys do now (saved with the music: patbank_store.c) */
 static cpack_t cpk_user[CPK_USER];                      /* the user's packs (the same) */
-static uint8_t cpk_sel;                                 /* the pack the page shows (0 .. CPK_N - 1) */
+static uint8_t cpk_sel __attribute__((unused));        /* the pack the page shows (0 .. CPK_N - 1) */
 static void cpk_defaults(void)
 {
     uint32_t i;
@@ -303,7 +303,7 @@ static int cpk_valid(const cpack_t *p)
     return CPK_SPEED(p) <= CPK_STRUM_MAX;
 }
 
-static uint8_t cpk_key;                                 /* the black key the page edits (0..10) */
+static uint8_t cpk_key __attribute__((unused));        /* the black key the page edits (0..10) */
 
 typedef struct { uint8_t qual, sev, ext, inv, bass, strum, arp; } cshape_t;
 enum { PQ_MAJ, PQ_MIN, PQ_DIM, PQ_AUG, PQ_SUS2, PQ_SUS4, PQ_POW };

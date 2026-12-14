@@ -253,7 +253,7 @@ static void wvt_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     int32_t fcut = clamp(p[WP_FCUT], 0, 127), fres = clamp(p[WP_FRES], 0, 127);
     uint32_t fty = (uint32_t)p[P_FTYPE] % 3u, fon = fcut < 127 || fres > 0 || fty;
     tsvf_t flt;
-    rsvf_t rf;
+    rsvf_t rf = {0};
     if (!S)
         return;
     if (n > CTL)
