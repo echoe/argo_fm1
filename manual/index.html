@@ -333,16 +333,14 @@
 <h3 id="48-user-presets">48 user presets</h3>
 <p>We've removed the saved patterns from presets in order to have more space to add additional presets.</p>
 <p>Note: FM6 is limited to 32 patches. OP-X is limited to 16 patches.</p>
+<h3 id="different-main-effects">Different main effects</h3>
+<p>The chorus effect is now more like a more pleasing, synthesizer-type chorus. The delay and reverb also have had additional options added {from the MINI-TONE firmware] that in my opinion sound much better and are more flexible.</p>
 <h3 id="edit-del-step-reminder">EDIT DEL STEP reminder</h3>
 <p>It's easy to forget that EDIT deletes a step within the sequencer, and nobody ever turns on the help menus. So now this help text flashes when you open the sequencer up. I am still feeling this change out - part of me wonders if just turning HELP on by default would resolve this - but I think it's fine for now.</p>
 <h3 id="user-slicer-settings">USER Slicer settings</h3>
 <p>In FX, the SLICER has a USER pattern (PAT 17). On the SLICER 2 page the white keys toggle its 16 steps (the first key copies the preset you had selected). There is one USER pattern per project, saved with it. The keys still play notes so watch out if you're doing it live :)</p>
 <h3 id="more-insert-effects">More INSERT effects</h3>
 <p>We've added a GRAIN effect (edit SIZE[2.5-38ms], PITCH[-12 to +12], and SPRAY[Variance]), a TAPE effect (edit DRIVE, WOW(/flutter), and TONE), COMB effect (edit FREQency, FeeDBacK, and DAMPing), and OTT ( edit <strong>DEPTH</strong>,how far each band is pulled toward its level, not at all to 4.5:1, <strong>TIME</strong>[how quickly it follows] and <strong>TILT</strong> [low or high filter]. Use the insert's MIX as the usual OTT "mix" knob.)</p>
-<h3 id="elek-reverb">ELEK reverb</h3>
-<p>From Mini-Tone: REVERB TYPE (the REVERB page, KNOB 1) has a fourth model, ELEK, after ROOM, SPRING and HALL. It is a dense stereo reverb in the style of the Elektron machines', and it brings two pages with it, ELEK REV (PRE-DELAY, DECAY, shelf FREQUENCY, shelf GAIN) and ELEK REV 2 (HPF, LPF, VOLUME), which only show while TYPE is ELEK. DECAY goes up to INF. The values belong to the device, not the project: they are kept with the settings, and the project only keeps which TYPE it uses.</p>
-<h3 id="ping-pong-delay">Ping-pong delay</h3>
-<p>From Mini-Tone: the delay (the DLY page) is now a stereo ping-pong. The repeats go left, right, left, right, each one FDBK quieter than the one before, and COLR darkens the loop as before. TIME has the 16 note values (the dotted ones too: 1/32D, 1/16D, 1/8D, 1/4D, 1/2D, 1/1D), longest first on the knob, and after 1/32 it goes on into milliseconds, 1 ms to 1.48 s a detent. The time glides to a new TIME (like a tape), so a knob turned or a tempo that moves does not click. Two delay times have to fit in the delay line (1.49 s), so a time past 0.74 s plays as before: mono, one tap. Two switches on MENU &gt; AUDIO: PING PONG (ON by default; OFF is the old mono delay) and DLY HALF (OFF by default; ON runs the line at half the sample rate for twice the time, so the ping-pong works at every TIME, and the echoes lose their highs above about 10 kHz). A project saved before this keeps its delay time (the stored values 0..12 are as they were).</p>
 <h3 id="djfx-looper-mode">DJFX Looper mode</h3>
 <p>Under the FX live mode, button 15 enables DJFX Looper mode. You can set it to loop, or set it to live speed up or slow down your loop. Due to space constraints max loop size is 185ms.</p>
 <h2 id="tips-and-tricks">Tips and tricks</h2>
@@ -368,6 +366,8 @@
 </li></ul>
 <h2 id="changelog">Changelog</h2>
 <ul>
+<li>1.9.0 - Fixed tests.
+</li>
 <li>1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
 </li>
 <li>1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
@@ -396,11 +396,9 @@
 <p>If you have any requests or suggestions, please feel free to let me know!</p>
 <h2 id="todo">Todo</h2>
 <ul>
-<li>possibly set QUANTIZE off by default? note: to do this, just set P_SQNT to 1 in params.c, then fix tests to expect that
+<li>possibly set QUANTIZE off by default? note: to do this, just set P_SQNT to 1 in params.c, then fix tests to expect that.
 </li>
-<li>better generative features
-</li>
-<li>rearchitect to base on new project branching off of felucca, which can then build everywhere instead of just the fm-1. this will probably be argo 2.0 if/when I get there. I would like to get all of the features buttoned down first.
+<li>Rearchitect to base on new project branching off of felucca, which can then build everywhere instead of just the fm-1. this will probably be argo 2.0 if/when I get there.
 </li></ul>
 </main>
 </body>
