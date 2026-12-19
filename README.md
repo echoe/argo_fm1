@@ -310,6 +310,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.9.0 - Fixed tests.
 - 1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
 - 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
 - 1.8.6 - Sequence banks store notes in list format. 128 steps/pattern but it has to be lossy - there's % in the top right that says how filled the patterns are. LEAD engine updates to make the engine more accurate and well laid out. More functional synth1 preset import to LEAD presets. DJFX knob direction bugfix. Argo MIDI advertisement.
@@ -327,6 +328,5 @@ If you don't know why something is happening to your sound, there are a few plac
 If you have any requests or suggestions, please feel free to let me know!
 
 ## Todo
-- possibly set QUANTIZE off by default? note: to do this, just set P_SQNT to 1 in params.c, then fix tests to expect that
-- better generative features
-- rearchitect to base on new project branching off of felucca, which can then build everywhere instead of just the fm-1. this will probably be argo 2.0 if/when I get there. I would like to get all of the features buttoned down first.
+- possibly set QUANTIZE off by default? note: to do this, just set P_SQNT to 1 in params.c, then fix tests to expect that.
+- Rearchitect to base on new project branching off of felucca, which can then build everywhere instead of just the fm-1. this will probably be argo 2.0 if/when I get there.
