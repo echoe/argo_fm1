@@ -925,7 +925,7 @@ static int menu_protocol(void)
         0,   /* (2ND CORE) */
 #endif
         0};   /* (COLOR: the default palette) */
-    static const uint8_t TAB[34] = {0, 0, 0, 0, 0, 1, 1, 1, 1, 3, 3, 5, 3, 3, 3, 5, 1, 0, 0, 1, 1, 4, 3, 0, 5, 1, 4, 4, 4, 4, 4, 4,
+    static const uint8_t TAB[34] = {0, 0, 0, 0, 0, 1, 1, 1, 1, 3, 3, 5, 3, 3, 3, 5, 1, 0, 0, 2, 2, 4, 3, 0, 5, 2, 4, 4, 4, 4, 4, 4,   /* (Argo: STEP PREVIEW, CHORD ENTRY, SELECT in CONTROL 2) */
 #if FELUCCA_CPU2
         5,   /* (2ND CORE, SYSTEM) */
 #endif

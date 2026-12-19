@@ -51,7 +51,7 @@
 #define FELUCCA_USB_PRODUCT "Argo FM-1"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "v1.8.6" /* shown in the menu, the console and the editor; build.py --release X.Y */
+#define FELUCCA_VERSION "v1.9.0" /* shown in the menu, the console and the editor; build.py --release X.Y */
 #endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"

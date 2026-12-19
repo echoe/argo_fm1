@@ -111,8 +111,15 @@ at the note's pitch instead, and the screen says NO SAMPLE.
 
 ## Tests
 
+You need a bunch of things installed to run the tests cleanly, I had to install:
+sudo dnf install libubsan
+sudo dnf install libasan
+sudo dnf install node
+
+But from there you can just:
+
 ```
-tests/run_tests.sh
+sh tests/run_tests.sh
 ```
 
 Runs the firmware's host-side unit and regression tests and, with Node.js, the installer/editor tests. Run it after `./build.sh`

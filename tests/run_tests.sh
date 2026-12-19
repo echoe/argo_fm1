@@ -206,7 +206,44 @@ CC="${CC:-cc} -O1 -Wall -Wno-unused-function -Wno-unused-variable $HALI"
 SMPF="-DFELUCCA_SMPENG=1 -DFELUCCA_USERSMP=1"   # the sample engines SAMPLE / GRAIN / SLICE and the user sample slots: retired in the default build (core.h FELUCCA_SMPENG)
 [ -f build/gen/felucca_samples.h ] || python3 tools/gen_samples.py build/gen/felucca_samples.h > /dev/null   # (build.py makes it only with FELUCCA_SMPENG=1: the SMPF tests need it)
 fail=0
-run() { echo "== $1"; shift; "$@" || fail=1; }
+failed_tests=""
+summary_printed=0
+note_failed() {
+    fail=1
+    failed_tests="$failed_tests
+  - $1 (exit $2)"
+    echo "FAILED: $1 (exit $2)" >&2
+}
+run() {
+    _name=$1
+    shift
+    echo "== $_name"
+    if "$@"; then
+        :
+    else
+        note_failed "$_name" "$?"
+    fi
+}
+print_failed() {
+    [ "$summary_printed" -eq 1 ] && return 0
+    summary_printed=1
+    if [ "$fail" -ne 0 ]; then
+        echo "HOST TESTS FAILED:" >&2
+        printf '%s\n' "$failed_tests" >&2
+    fi
+}
+on_exit() {
+    _rc=$?
+    if [ "$_rc" -ne 0 ]; then
+        print_failed
+        if [ "$fail" -eq 0 ]; then
+            echo "HOST TESTS FAILED: stopped early (exit $_rc); see the error above" >&2
+        fi
+    fi
+    return 0
+}
+trap on_exit EXIT
+
 
 $CC -o "$OUT/storage_test" tests/storage_test.c
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/signed_audio_scaling_test" tests/signed_audio_scaling_test.c -lm
@@ -337,8 +374,12 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "settings: PER1..PER4 migration, palette ids and preference preservation" "$OUT/settings_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test" tests/ui_test.c -lm
     run "UI: sounds keep steps, undo, recording, MIDI overflow, pending saves, panel recovery, drum grid, song chain, GREY gray, MONO neutral" "$OUT/ui_test"
-    $CC $SMPF -w -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_smp" tests/ui_test.c -lm
-    run "UI with the retired sample engines built (FELUCCA_SMPENG=1): SAMPLE, GRAIN, SLICE pages, waveform, alerts" "$OUT/ui_test_smp"
+    if grep -q '^    {"PIANO", 0, 5},' build/gen/felucca_samples.h; then   # (these checks need the CC0 sample library, as sample_test below)
+        $CC $SMPF -w -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_smp" tests/ui_test.c -lm
+        run "UI with the retired sample engines built (FELUCCA_SMPENG=1): SAMPLE, GRAIN, SLICE pages, waveform, alerts" "$OUT/ui_test_smp"
+    else
+        echo "== skip UI with the sample engines (no CC0 library: assets/samples-cc0, tools/fetch_cc0.py)"
+    fi
     $CC -w -DFELUCCA_CPU2=0 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_c1" tests/ui_test.c -lm
     run "UI, a FELUCCA_CPU2=0 build: MENU > SYSTEM without 2ND CORE, the rest as the default build" "$OUT/ui_test_c1"
     $CC -DPREEMPT -g -fwrapv -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -w \
@@ -351,11 +392,14 @@ if [ -f build/gen/felucca_tables.h ]; then
     mkdir -p build/ui_new/ppm build/ui_slot
     run "UI renders: layout lint (every screen and palette, every page, engine and column value), GREY gray, MONO neutral, alignment by ink (1 px fails), draw cost, LARGE one value size per knob (#251)" \
         "$OUT/ui_render" build/ui_new build/ui_slot
-    if python3 -c "import PIL" 2>/dev/null; then python3 tests/ui_render.py build/ui_new build/ui_slot; fi
+    if python3 -c "import PIL" 2>/dev/null; then
+        run "UI renders: PNGs (ui_render.py)" \
+            python3 tests/ui_render.py build/ui_new build/ui_slot
+    fi
+
     $CC -w -DFELUCCA_FM4=1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_fm4" tests/ui_test.c -lm
     run "UI built with FELUCCA_FM4=1 (DIGITAL, kept in the tree): its OP pages, EDIT cycle, algorithm charts" "$OUT/ui_test_fm4"
-    $CC -w -DFELUCCA_ADPCM=1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_adpcm" tests/ui_test.c -lm
-    run "UI built with FELUCCA_ADPCM=1 (off by default): ADPCM last in PRESETS, no EDIT key (INIT stays on E5), its favourites" "$OUT/ui_test_adpcm"
+    # (no FELUCCA_ADPCM=1 UI build: core.h #errors on it in Argo, engine 14 is SHDRUM; it needs renumbering first)
     $CC -O1 -w -DFELUCCA_FM4=1 "-DFELUCCA_VERSION=\"$FV\"" -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/ui_render_fm4" tests/ui_render.c -lm
     mkdir -p build/ui_fm4/ppm build/ui_fm4_slot
     run "UI renders with FELUCCA_FM4=1: DIGITAL's screens (EDIT, OP ENV, the 8 algorithm charts), lint, GREY gray, MONO neutral" \
@@ -451,14 +495,14 @@ if [ -f build/gen/felucca_tables.h ]; then
     # tables against its golden renders (the same hashes: build/gen/felucca_tables.h has the engines' tables)
     run "Felucca-Engines: its own tables, host and golden renders" sh firmware/engines/tests/run.sh
     $CC -O2 -w '-DFE_TABLES_H="felucca_tables.h"' -Ibuild/gen -o "$OUT/fe_host" firmware/engines/tests/fe_host.c
-    "$OUT/fe_host" > "$OUT/fe_renders.txt" || fail=1
+    "$OUT/fe_host" > "$OUT/fe_renders.txt" || note_failed "Felucca-Engines with Felucca's tables: generating renders (fe_host)" "$?"
     run "Felucca-Engines with Felucca's tables: the engines' golden renders" diff -u firmware/engines/tests/golden.txt "$OUT/fe_renders.txt"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/union_test" tests/union_test.c -lm
     run "engine memory (1.5): every switch between the engines with per-part state sounds as in 1.4 (720 sequences)" \
         "$OUT/union_test" tests/union_golden.txt
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/descdump" tests/descdump.c -lm
     echo "== parameter and engine tables as JSON (for the editor mock test)"
-    "$OUT/descdump" > "$OUT/desc.json" || fail=1
+    "$OUT/descdump" > "$OUT/desc.json" || note_failed "parameter and engine tables as JSON (descdump)" "$?"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/phys_test" tests/phys_test.c -lm
     mkdir -p build/phys_demo
     run "PHYS: stability C-1..G9 over the parameter corners, worst-case cost against PHASE WIRE, demos" "$OUT/phys_test" build/phys_demo
@@ -585,4 +629,9 @@ else
     echo "== skip web tests (no node)"
 fi
 
-[ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }
+if [ "$fail" -eq 0 ]; then
+    echo "ALL HOST TESTS PASSED"
+else
+    print_failed
+    exit 1
+fi

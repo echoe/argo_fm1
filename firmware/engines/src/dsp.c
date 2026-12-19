@@ -34,7 +34,7 @@
 #else
 #define FE_RATE_Q16 ((uint32_t)((65536ull * FS + 22050u) / 44100u))   /* FS / 44100, Q16 */
 #define FE_T(n) ((int32_t)(((uint32_t)(n) * FE_RATE_Q16 + 32768u) >> 16))
-#define FE_HOLD(n) ((n) <= 1 ? (n) : FE_T(n))
+#define FE_HOLD(n) ((n) <= 1 ? (uint32_t)(n) : (uint32_t)FE_T(n))
 #endif
 /* the per-sample / per-block constants that need more than a shift: their 44.1 kHz values (the generator
  * writes them for any other rate; `gen_engine_tables.py --check src/dsp.c` checks these against it) */

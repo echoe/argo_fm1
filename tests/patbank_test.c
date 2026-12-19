@@ -188,8 +188,12 @@ static uint32_t old_build(uint32_t o, uint32_t ver_meta)
         }
         for (q = 0; q < PB_NSEQ; q++)
             if (q % PB_N != pb_cur[q / PB_N]) {
-                for (uint32_t kk = 0; kk < pb_mo[q].count; kk++)
-                    pb_rec_put(pb_wire + pos + kk * PB_REC_B, &pb_mo[q].ev[kk]);
+                for (uint32_t kk = 0; kk < pb_mo[q].count; kk++) {
+                    motion_event_t ev;
+                    pb_ev_to(&ev, q / PB_N, &pb_mo[q].ev[kk]);
+                    pb_rec_put(pb_wire + pos + kk * PB_REC_B, &ev);
+                }
+
                 pos += pb_mo[q].count * PB_REC_B;
             }
         if (ver_meta >= 3u) {

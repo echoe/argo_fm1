@@ -129,9 +129,9 @@ static int select_page(void)
     uint32_t i;
     ui_power_on();
     memcpy(before, favorites.factory[15], 32);
-    ok = menu_get(MI_SELECT) == 0u && str_eq(MI_NAME[MI_SELECT], "SELECT") && MI_TAB[MI_SELECT] == MTAB_CONTROL &&
+    ok = menu_get(MI_SELECT) == 0u && str_eq(MI_NAME[MI_SELECT], "SELECT") && MI_TAB[MI_SELECT] == MTAB_CONTROL2 &&   /* Argo: CONTROL 2 (menu_items.c) */
          MI_SELECT < MI_VALUES && str_eq(menu_vname(MI_SELECT, 0), "BPM") && str_eq(menu_vname(MI_SELECT, 1), "PAGE") &&
-         mtab_rows(MTAB_CONTROL) <= MTAB_ROWS;
+         mtab_rows(MTAB_CONTROL2) <= MTAB_ROWS;
     go_title("ENV"); frame();
     b0 = song.g[G_BPM];
     turn(EN_SELECT, 2);
