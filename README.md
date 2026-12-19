@@ -40,7 +40,7 @@ You can also install locally using tools/fm1_install.sh. Details on how exactly 
 NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Bootloader](https://github.com/jvitkauskas/m-bootloader) to ensure you can boot to reflash your device if you have any issues!
 
 - Install Argo: [web installer](https://echoe.github.io/argo_fm1/)
-- Edit (upload patches, edit fm6 patches): [web editor](https://echoe.github.io/argo_fm1/webapp/editor/)
+- Edit (upload patches, edit FM6/LEAD/OPx4 patches ... this is not tested between versions, please let me know if you see issues): [web editor](https://echoe.github.io/argo_fm1/webapp/editor/)
 - Build: [BUILDING.md](BUILDING.md)
 - Projects that this firmware uses:
 - - [Felucca](https://github.com/hugelton/Felucca) (Where it all began, this firmware would not exist at all without it. I literally make releases in sync with the Felucca versions ... when I can/care.)
