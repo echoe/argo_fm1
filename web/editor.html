@@ -414,6 +414,8 @@ const CMD = { INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 
   OPX_GET: 121, OPX_PUT: 122 };                    /* (OPX fork: firmware/src/editor_opx.c) */
 /* OPX fork: OPX patches (INFO opx): targets 0 a track, 1 a factory patch, 2 a user preset's; the record as 337 bytes */
 const OPX = { TARGET: { TRACK: 0, FACTORY: 1, USER: 2 } };
+let opxNames = null;   // device-supplied OPX names; null = not fetched yet
+let opxAsked = false;  // ensures opxRefresh is only requested once
 /* frames the device sends on its own (while WATCH is on); never replies */
 const PUSH = new Set([CMD.CHANGED, CMD.RELOAD, CMD.STEP_CHANGED, CMD.TRACK_CHANGED]);
 /* user preset bank: name 1..12 printable ASCII, a 16-step pattern of (note, flags 1 acc 2 slide 4 tie) */
@@ -3586,7 +3588,6 @@ function buildUI() {
   renderFm6();
   opxNames = null;
   opxAsked = false;
-  renderOpx();
 }
 
 /* the track selector (v3): the four parts; the editor shows the selected one */
