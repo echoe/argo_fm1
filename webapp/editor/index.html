@@ -414,8 +414,9 @@ const CMD = { INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 
   OPX_GET: 121, OPX_PUT: 122 };                    /* (OPX fork: firmware/src/editor_opx.c) */
 /* OPX fork: OPX patches (INFO opx): targets 0 a track, 1 a factory patch, 2 a user preset's; the record as 337 bytes */
 const OPX = { TARGET: { TRACK: 0, FACTORY: 1, USER: 2 } };
-let opxNames = null;   // device-supplied OPX names; null = not fetched yet
-let opxAsked = false;  // ensures opxRefresh is only requested once
+/* setting more things as null at the beginning of the script */
+let dev = null;        /* {link, input, output, info, pdesc[], gdesc[], names[][], dump, steps[], slotUsed[],
+                          keys[] (paramKeys), watch (pushes on), bank ({total, slots[]} or null: no user bank)} */
 /* frames the device sends on its own (while WATCH is on); never replies */
 const PUSH = new Set([CMD.CHANGED, CMD.RELOAD, CMD.STEP_CHANGED, CMD.TRACK_CHANGED]);
 /* user preset bank: name 1..12 printable ASCII, a 16-step pattern of (note, flags 1 acc 2 slide 4 tie) */
@@ -2995,6 +2996,7 @@ const TEXT = {
     opxAlg: "アルゴリズム", opxAlgFb: "ALG FB", opxNoise: "ノイズ波形では FB と WIDTH は効きません",
     opxSent: "トラックへ送りました:", opxRead: "トラックから読みました", opxLoaded: "読み込みました",
     opxBadFile: "OPX の音色ファイルではありません（337 バイト、このファームウェアの形式）",
+    opxHome: "エンベロープ・マクロ（全オペレーター）", opxHomeHelp: "ATK と DEC は 4 つのオペレーターすべてのアタックとディケイ／リリースを同時にずらします（本体の ATK・DEC ノブ）。0 でパッチそのまま。",
     opxNeedDevice: "FM-1 を接続すると OPX の音色を編集してトラックへ送れます。",
     opxNoFw: "このファームウェアには OPX がありません。OPX 0.2 以降に更新すると使えます。",
     tabLead: "LEAD", leadNoEngine: "このファームウェアには LEAD エンジンがありません",
@@ -3124,6 +3126,7 @@ const TEXT = {
     opxAlg: "Algorithm", opxAlgFb: "ALG FB", opxNoise: "FB and WIDTH do nothing on the noise waves",
     opxSent: "Sent to track", opxRead: "Read from track", opxLoaded: "Loaded",
     opxBadFile: "Not an OPX patch file (337 bytes, this firmware's format)",
+    opxHome: "Envelope macros (all operators)", opxHomeHelp: "ATK and DEC shift the attack and the decay / release of all four operators at once (the ATK and DEC knobs on the device). 0 plays the patch as it is.",
     opxNeedDevice: "Connect the FM-1 to edit OPX patches and send them to a track.",
     opxNoFw: "This firmware has no OPX. Update to OPX 0.2 or later to use it.",
     tabLead: "LEAD", leadNoEngine: "This firmware has no LEAD engine",
@@ -3328,8 +3331,6 @@ let mock = null;
 
 /* -------------------------------------------------------------- state --- */
 let access = null;     /* MIDIAccess */
-let dev = null;        /* {link, input, output, info, pdesc[], gdesc[], names[][], dump, steps[], slotUsed[],
-                          keys[] (paramKeys), watch (pushes on), bank ({total, slots[]} or null: no user bank)} */
 let busy = 0;          /* multi-request operations in progress: no polling */
 /* A completion from an unplugged device must not release a new session's work. */
 let busyEpoch = 0;
@@ -3392,7 +3393,7 @@ const LAYOUT = (pe0) => [
   /* 1.2: as the device shows them: HOME > CLOCK (BPM SWG; CLK not here), MENU > AUDIO TUNE, MENU > MIDI > MIDI IN (G_ROUTE) */
   { t: "GLOBAL", tab: "setgroups", pages: [["CLOCK", 1, [0, 1, 2]], ["AUDIO", 1, [3]], ["MIDI", 1, [14]]] },
 ];
-/* globals that are actions or placeholders on the device: buttons instead, or hidden */
+/* actions or placeholders on the device that are global params: buttons instead, or hidden */
 const G_SKIP = new Set(["SLOT", "NAME", "LOAD", "SAVE", "ENG", "SET", "CLRSQ", "INIT", "MIDI", "SYNC", "CPU", "CLK"]);
 const key = (s, id) => s + ":" + id;
 const engName = () => (dev && dev.info && dev.dump ? dev.info.engines[dev.dump.engine] : "");
@@ -5687,6 +5688,276 @@ $("sy1apply").addEventListener("click", async () => {
     sayK("sy1Done", p.name);
   } catch (err) { report(err); } finally { releaseBusy(); }
 });
+
+/* OPX fork: the OPX tab (firmware with INFO's opx block): the whole patch of an OPX track as EDIT > OPERATORS shows
+   it, the fields the engine plays (web/opx_patch.js reads and writes the packed record, opx_fields.js its layout, from
+   tools/opx_patch_spec.py). Read a track's patch or a factory one, edit, send it to a track (live while editing);
+   a file holds the record as it is (337 bytes, four operators). The track keeps it (SLOT OWN); a user preset or a project on the
+   device keeps it after that. */
+let OX = null;                         /* web/opx_patch.js, once loaded */
+let opxPk = null;                      /* the record being edited */
+let opxNames = null;                   /* the factory patches' names (OPX_GET of each) */
+let opxAsked = false;                  /* read once for this connection (renderPanels) */
+let opxTimer = null;
+const opxOk = () => !!dev && !!dev.info && !!dev.info.opx;
+/* OPX Solo: one engine to pick (the others its reserved "-" rows): it plays the short-buffer effects too */
+const opxSolo = () => opxOk() && (dev.info.engines || []).filter((n) => n && n !== "-").length === 1;
+const opxTrack = () => +$("opxtrk").value || 0;
+async function opxLoad() { if (!OX) OX = await import("./opx_patch.js"); if (!opxPk) opxPk = OX.defaults(); return OX; }
+function opxChanged(full) {
+  if (full) renderOpx();
+  if ($("opxlive").checked && opxOk()) {
+    clearTimeout(opxTimer);
+    opxTimer = setTimeout(() => op(() => opxSend(true)), 150);
+  }
+}
+/* a number input for field n: shown as (stored + add) / scale, `step` the shown step */
+function opxNum(n, opt = {}) {
+  const [lo, hi] = OX.range(n), add = opt.add ?? 0, scale = opt.scale ?? 1;
+  const lo2 = opt.lo ?? lo, hi2 = opt.hi ?? hi;
+  const show = () => (OX.get(opxPk, n) + add) / scale;
+  const i = el("input", { type: "number", min: (lo2 + add) / scale, max: (hi2 + add) / scale, step: opt.step ?? 1 / scale,
+    value: show(), title: opt.title || n, class: "fm6n", style: opt.wide ? "width:5.5em" : null,
+    onchange: (e) => { OX.put(opxPk, n, Math.max(lo2, Math.min(hi2, Math.round(+e.target.value * scale) - add)));
+      e.target.value = show(); opxChanged(opt.full); if (txt) txt.textContent = opt.text(); } });
+  const txt = opt.text ? el("span", { class: "dim", text: " " + opt.text() }) : null;
+  return txt ? el("span", {}, i, txt) : i;
+}
+function opxSel(n, names, opt = {}) {
+  const sl = el("select", { title: opt.title || n, onchange: (e) => { OX.put(opxPk, n, +e.target.value); if (opt.then) opt.then(+e.target.value); opxChanged(true); } },
+    ...names.map((x, k) => el("option", { value: k + (opt.add ?? 0), text: x })));
+  sl.value = OX.get(opxPk, n);
+  return sl;
+}
+const opxTable = (head, rows) => el("div", { class: "fm6ops" }, el("table", {}, el("tr", {}, ...head.map((h) => el("th", { text: h }))), ...rows));
+const OPS = [1, 2, 3, 4];                 /* (Argo: four operators, one to a knob) */
+function renderOpxPatch() {
+  const nm = el("input", { type: "text", maxlength: 16, value: OX.name(opxPk), size: 17,
+    onchange: (e) => { OX.setName(opxPk, e.target.value); e.target.value = OX.name(opxPk); opxChanged(false); } });
+  const algs = [...Array.from({ length: OX.ALGOS }, (_, k) => String(k + 1)), "USER"];
+  const row = (label, ...kids) => el("tr", {}, el("th", { text: label }), el("td", {}, ...kids));
+  const tm = (n) => opxNum(n, { wide: true, text: () => OX.timeText(OX.get(opxPk, n)) });
+  const eg1 = opxTable(["EG", "ATK", "DEC", "SUS", "REL", "CURVE"], [1, 2, 3].map((e) => el("tr", {}, el("th", { text: `EG${e}` }),
+    el("td", {}, tm(`eg${e}.atk`)), el("td", {}, tm(`eg${e}.dec`)),
+    el("td", {}, opxNum(`eg${e}.sus`, { text: () => "%" })), el("td", {}, tm(`eg${e}.rel`)),
+    el("td", {}, opxNum(`eg${e}.curve`, { text: () => { const v = OX.get(opxPk, `eg${e}.curve`); return v === 0 ? "LIN" : v === 10 ? "EXP" : ""; } })))));
+  const lfo1 = opxTable(["LFO", "WAVE", "TEMPO", "SPEED", "KSYNC", "PHASE", "FADE"], [1, 2, 3].map((l) => el("tr", {},
+    el("th", { text: `LFO${l}` }),
+    el("td", {}, opxSel(`lfo${l}.wave`, OX.LFO_WAVES)), el("td", {}, opxSel(`lfo${l}.tempo`, ["OFF", "ON"])),
+    el("td", {}, OX.get(opxPk, `lfo${l}.tempo`) ? opxSel(`lfo${l}.sync`, OX.SYNC)
+      : opxNum(`lfo${l}.speed`, { wide: true, text: () => OX.speedText(OX.get(opxPk, `lfo${l}.speed`)) })),
+    el("td", {}, opxSel(`lfo${l}.ksync`, OX.KSYNC)),
+    el("td", {}, opxNum(`lfo${l}.phase`, { text: () => (OX.get(opxPk, `lfo${l}.phase`) < -180 ? "RND" : "°") })),
+    el("td", {}, opxNum(`lfo${l}.fade`, { wide: true, text: () => "MS" })))));
+  const vpSel = (n, groups, played) => {               /* (M5: V.PATCH SRC / DEST: grouped by scope) */
+    const sl = el("select", { title: n, onchange: (e) => { OX.put(opxPk, n, +e.target.value); opxChanged(true); } },
+      ...groups.map(([sc, names, at]) => el("optgroup", { label: sc }, ...names.map((x, k) => el("option", { value: at + k,
+        text: (sc === "OFF" ? "" : sc + " › ") + x + (played && at + k && !played(at + k) ? " *" : "") })))));
+    sl.value = OX.get(opxPk, n);
+    return sl;
+  };
+  const vp = opxTable(["#", "SRC", "INT", "CTRL", "DEST"], Array.from({ length: 12 }, (_, i) => el("tr", {},
+    el("th", { text: String(i + 1) }), el("td", {}, vpSel(`vp${i + 1}.src`, OX.VP_SRC)),
+    el("td", {}, opxNum(`vp${i + 1}.int`, { scale: 100, wide: true })), el("td", {}, opxSel(`vp${i + 1}.ctrl`, OX.CTRLS)),
+    el("td", {}, vpSel(`vp${i + 1}.dst`, OX.VP_DST, OX.vpPlayed)))));
+  const flt = opxTable(["TYPE", "ON", "CUTOFF", "RESO", "EG2", "CTRL", "LOW", "CENTER", "HIGH", "LFO2", "CTRL"], [el("tr", {},   /* (M5b) */
+    el("td", {}, opxSel("flt.type", OX.MAIN_FILTERS)), el("td", {}, opxSel("flt.enable", ["OFF", "ON"])),
+    el("td", {}, opxNum("flt.cutoff", { wide: true, text: () => OX.cutText(OX.get(opxPk, "flt.cutoff")) })),
+    el("td", {}, opxNum("flt.reso", { scale: 100, text: () => "%" })),
+    el("td", {}, opxNum("flt.eg2", { scale: 100, wide: true, text: () => "ST" })), el("td", {}, opxSel("flt.eg2_ctrl", OX.CTRLS)),
+    el("td", {}, opxNum("flt.ktrk_low", { text: () => OX.ktrkText(OX.get(opxPk, "flt.ktrk_low")) })),
+    el("td", {}, opxNum("flt.ktrk_center", { text: () => OX.noteName(OX.get(opxPk, "flt.ktrk_center")) })),
+    el("td", {}, opxNum("flt.ktrk_high", { text: () => OX.ktrkText(OX.get(opxPk, "flt.ktrk_high")) })),
+    el("td", {}, opxNum("flt.lfo2", { scale: 100, wide: true, text: () => "ST" })), el("td", {}, opxSel("flt.lfo2_ctrl", OX.CTRLS)))]);
+  const fx = opxTable(["FX", "TYPE", "ON", "B", "C", "E", "F"], [1, 2, 3].map((n) => {   /* (M5c) */
+    const t = OX.get(opxPk, `fx${n}.type`), ty = OX.OPX_FX_TYPES[t] ?? OX.OPX_FX_TYPES[0];
+    const type = el("select", { title: `fx${n}.type`, onchange: (e) => { OX.fxSetType(opxPk, n, +e.target.value); opxChanged(true); } },
+      ...OX.OPX_FX_TYPES.map((x, k) => el("option", { value: k, text: (k ? `${x[0]} (${x[1]})` : "OFF") + (k && !OX.fxPlayed(k, opxSolo()) ? " — not available" : "") })));
+    type.value = t;
+    const knob = (j) => {
+      const k = ty[3][j];
+      if (!k) return el("td", {});
+      const f = `fx${n}.${"bcef"[j]}`;
+      const w = k[6] ? el("select", { title: f, onchange: (e) => { OX.put(opxPk, f, +e.target.value); opxChanged(false); } },
+        ...k[6].map((x, q) => el("option", { value: q, text: x })))
+        : opxNum(f, { lo: 0, hi: k[2] - k[1], wide: true, text: () => OX.pfxText(k, OX.get(opxPk, f)) });
+      if (k[6]) w.value = OX.get(opxPk, f);
+      return el("td", {}, el("span", { class: "dim", text: k[0] + " " }), w);
+    };
+    return el("tr", {}, el("th", { text: `FX${n}` }), el("td", {}, type), el("td", {}, opxSel(`fx${n}.enable`, ["OFF", "ON"])),
+      knob(0), knob(1), knob(2), knob(3));
+  }));
+  const prog = opxTable(["LFO1", "CTRL", "TRANS", "OCT"], [el("tr", {},
+    el("td", {}, opxNum("prog.lfo1", { scale: 100, wide: true, text: () => "ST" })), el("td", {}, opxSel("prog.lfo1_ctrl", OX.CTRLS)),
+    el("td", {}, opxNum("prog.trans", { text: () => "ST" })), el("td", {}, opxNum("prog.oct", { text: () => "OCT" })))]);
+  /* M6: PROG LEVEL and BEND, the VOICE page (the track's VOICE settings when the patch is picked) */
+  const voice = opxTable(["LEVEL", "BEND +", "BEND −", "ASSIGN", "GLIDE", "TIME", "UNISON", "DETUNE", "SPREAD"], [el("tr", {},
+    el("td", {}, opxNum("prog.level", { scale: 10, wide: true, text: () => OX.get(opxPk, "prog.level") <= -1000 ? "−INF" : "DB" })),
+    el("td", {}, opxNum("prog.bend_up", { text: () => "ST" })), el("td", {}, opxNum("prog.bend_down", { text: () => "ST" })),
+    el("td", {}, opxSel("x.assign", ["POLY", "MONO", "MONO LEGATO"])), el("td", {}, opxSel("x.glide", ["OFF", "ON", "LEGATO"])),
+    el("td", {}, opxNum("x.glide_time", { wide: true, text: () => "MS" })),
+    el("td", {}, opxSel("x.unison", ["OFF", "2", "3", "4", "5", "6", "7", "8"])),
+    el("td", {}, opxNum("x.uni_detune", { text: () => "CENT" })), el("td", {}, opxNum("x.uni_spread", { text: () => "%" })))]);
+  const home = opxTable(["ATK", "DEC"], [el("tr", {},                            /* (Argo: the ATK / DEC macros, all four operators) */
+    el("td", {}, opxNum("home_atk", { scale: 10, wide: true, text: () => "%" })),
+    el("td", {}, opxNum("home_decay", { scale: 10, wide: true, text: () => "%" })))]);
+  $("opxpatch").replaceChildren(el("table", {}, row(t("name"), nm), row(t("opxAlg"), opxSel("algo", algs)),
+    row(t("opxAlgFb"), opxNum("prog.alg_fb", { text: () => "%" }))),
+    el("h3", { text: t("opxHome") }), home, el("p", { class: "dim", text: t("opxHomeHelp") }),
+    el("h3", { text: t("opxEg1") }), eg1, el("h3", { text: t("opxLfo1") }), lfo1, el("p", { class: "dim", text: t("opxLfoHelp") }),
+    el("h3", { text: t("opxProg") }), prog, el("h3", { text: t("opxVoice") }), voice, el("p", { class: "dim", text: t("opxVoiceHelp") }),
+    el("h3", { text: t("opxFlt") }), flt, el("p", { class: "dim", text: t("opxFltHelp") }),
+    el("h3", { text: t("opxFx") }), fx, el("p", { class: "dim", text: t("opxFxHelp") }),
+    el("h3", { text: t("opxVp") }), vp, el("p", { class: "dim", text: t("opxVpHelp") }));
+}
+function renderOpxOps() {
+  const P = (k, f) => `op${k}.${f}`;
+  const modeRows = OPS.map((k) => {
+    const md = OX.get(opxPk, P(k, "mode")), wv = OX.get(opxPk, P(k, "wave"));
+    const own = OX.MODE_ROWS[md].map(([f, label]) => {
+      const n = P(k, f);
+      let x;
+      if (f === "flt_type") x = opxSel(n, OX.FILTERS);
+      else if (f === "fx_type") x = opxSel(n, OX.EFFECTS, { then: (ty) => { OX.put(opxPk, P(k, "fx_e"), OX.FX_NEUTRAL[ty][0]); OX.put(opxPk, P(k, "fx_f"), OX.FX_NEUTRAL[ty][1]); } });
+      else if (f === "fx_e" || f === "fx_f") {
+        const ty = OX.get(opxPk, P(k, "fx_type")), w = f === "fx_f" ? 1 : 0, lo = OX.FXV[ty][w * 2], hi = OX.FXV[ty][w * 2 + 1];
+        const u = OX.FX_UNITS[ty][w], scale = u === 2 || u === 3 ? 10 : u === 5 ? 100 : 1;
+        label = OX.FX_NAMES[ty][w];
+        x = opxNum(n, { add: lo, scale, lo: 0, hi: hi - lo, wide: true, text: () => OX.text(opxPk, k, f) });
+      } else if (f === "flt_cutoff") x = opxNum(n, { scale: 10, wide: true, text: () => "ST" });
+      else x = opxNum(n, { text: () => (f === "fm_width" && !OX.get(opxPk, n) ? "OFF" : "%") });
+      return el("label", {}, label + " ", x, " ");
+    });
+    const noise = wv >= OX.NOISE0 && md === 0 ? el("span", { class: "dim", text: " " + t("opxNoise") }) : "";
+    return el("tr", {}, el("th", { text: String(k) }), el("td", {}, opxSel(P(k, "mode"), OX.MODES)),
+      el("td", {}, md >= 6 ? "" : opxSel(P(k, "wave"), OX.WAVES)), el("td", {}, ...own, noise));
+  });
+  const pitchRows = OPS.map((k) => {
+    const fixed = OX.get(opxPk, P(k, "freq_fixed"));
+    return el("tr", {}, el("th", { text: String(k) }), el("td", {}, opxSel(P(k, "freq_fixed"), ["RATIO", "FIXED"])),
+      el("td", {}, fixed ? opxNum(P(k, "fixed_freq"), { scale: 100, wide: true, text: () => "HZ" }) : opxSel(P(k, "coarse"), OX.COARSE)),
+      el("td", {}, fixed ? "" : opxNum(P(k, "fine"), { scale: 1000, wide: true })),
+      el("td", {}, opxNum(P(k, "detune"), { text: () => "CT" })), el("td", {}, opxNum(P(k, "trans"), { text: () => "ST" })));
+  });
+  const egRows = OPS.map((k) => el("tr", {}, el("th", { text: String(k) }),
+    el("td", {}, opxNum(P(k, "level"))),
+    ...["eg_atk", "eg_dec"].map((f) => el("td", {}, opxNum(P(k, f), { wide: true, text: () => OX.text(opxPk, k, f) }))),
+    el("td", {}, opxNum(P(k, "eg_sus"))), el("td", {}, opxNum(P(k, "eg_rel"), { wide: true, text: () => OX.text(opxPk, k, "eg_rel") })),
+    el("td", {}, opxNum(P(k, "eg_curve"), { text: () => OX.text(opxPk, k, "eg_curve") })), el("td", {}, opxNum(P(k, "lmod_vel")))));
+  const modRows = OPS.map((k) => {                    /* M4: P MOD (EG1 / LFO1 INT x0.01 st, VEL, DEST: RATIO only), LMOD LFO1 */
+    const fixed = OX.get(opxPk, P(k, "freq_fixed"));
+    return el("tr", {}, el("th", { text: String(k) }),
+      el("td", {}, opxNum(P(k, "pmod_eg1"), { scale: 100, wide: true })), el("td", {}, opxSel(P(k, "pmod_eg1_ctrl"), OX.CTRLS)),
+      el("td", {}, opxNum(P(k, "pmod_lfo1"), { scale: 100, wide: true })), el("td", {}, opxSel(P(k, "pmod_lfo1_ctrl"), OX.CTRLS)),
+      el("td", {}, fixed ? "" : opxNum(P(k, "pmod_vel"))), el("td", {}, fixed ? "" : opxSel(P(k, "pmod_vel_dest"), ["FINE", "COARSE"])),
+      el("td", {}, opxNum(P(k, "lmod_lfo1"))), el("td", {}, opxSel(P(k, "lmod_lfo1_ctrl"), OX.CTRLS)));
+  });
+  const notes = Array.from({ length: 88 }, (_, i) => OX.noteName(21 + i));
+  const ktRows = OPS.map((k) => el("tr", {}, el("th", { text: String(k) }),
+    el("td", {}, opxNum(P(k, "ktrk_low"), { text: () => "%" })), el("td", {}, opxSel(P(k, "ktrk_center"), notes, { add: 21 })),
+    el("td", {}, opxNum(P(k, "ktrk_high"), { text: () => "%" })), el("td", {}, opxSel(P(k, "ktrk_lcrv"), ["LIN", "EXP"])),
+    el("td", {}, opxSel(P(k, "ktrk_hcrv"), ["LIN", "EXP"]))));
+  const parts = [
+    el("h3", { text: t("opxMode") }), opxTable(["OP", "MODE", "WAVE", ""], modeRows),
+    el("h3", { text: t("opxPitch") }), opxTable(["OP", "FREQ", "RATIO", "FINE", "DTUN", "TRANS"], pitchRows),
+    el("h3", { text: t("opxMod") }), opxTable(["OP", "P EG1", "CTRL", "P LFO1", "CTRL", "P VEL", "DEST", "L LFO1", "CTRL"], modRows),
+    el("h3", { text: t("opxEg") }), opxTable(["OP", "LEVEL", "ATK", "DEC", "SUS", "REL", "CURVE", "VEL"], egRows),
+    el("h3", { text: t("opxKtrk") }), opxTable(["OP", "LOW", "CENTER", "HIGH", "L CRV", "H CRV"], ktRows)];
+  if (OX.get(opxPk, "algo") === OX.USER) {             /* the matrix: rows receive, columns send (EDIT 1's on the device) */
+    const ua = OPS.map((y) => el("tr", {}, el("th", { text: `OP${y}` }), ...OPS.map((x) => el("td", {}, opxNum(OX.uaField(x, y))))));
+    const out = el("tr", {}, el("th", { text: "OUT" }), ...OPS.map((x) => el("td", {}, opxSel(OX.outField(x), ["OFF", "ON"]))));
+    parts.push(el("h3", { text: t("opxUser") }), opxTable(["", ...OPS.map((x) => `OP${x}`)], [...ua, out]),
+      el("p", { class: "dim", text: t("opxUserHelp") }));
+  }
+  $("opxops").replaceChildren(...parts);
+}
+function renderOpx() {
+  if (!opxOk()) return;
+  if (!OX) { opxLoad().then(renderOpx); return; }
+  const ts = $("opxtrk"), keepT = ts.value, ss = $("opxslot"), keepS = ss.value, nf = dev.info.opx.factory;
+  ts.replaceChildren(...Array.from({ length: dev.info.ntrk || 1 }, (_, i) => el("option", { value: i, text: String(i + 1) })));
+  ts.value = keepT || (dev.sel ?? 0);
+  ss.replaceChildren(...Array.from({ length: nf }, (_, i) => el("option", { value: i, text: `F${i + 1} ${opxNames ? opxNames[i] : ""}`.trim() })));
+  ss.value = keepS !== "" && +keepS < nf ? keepS : "0";
+  renderOpxPatch();
+  renderOpxOps();
+}
+async function opxGet(target, i) {
+  const r = parse[CMD.OPX_GET](await sessionRequest(dev, req.opxGet(target, i)));
+  checkRc(r.rc);
+  await opxLoad();
+  if (!OX.ok(r.packed)) throw new Error(t("opxBadFile"));
+  return r.packed;
+}
+async function opxRefresh(d = dev) {          /* the factory names, then the selected track's patch */
+  await opxLoad();
+  if (!opxNames) {
+    const names = [];
+    for (let i = 0; i < d.info.opx.factory; i++) names.push(OX.name(await opxGet(OPX.TARGET.FACTORY, i)));
+    opxNames = names;
+  }
+  opxPk = await opxGet(OPX.TARGET.TRACK, d.sel ?? 0);
+  $("opxtrk").value = d.sel ?? 0;
+  renderOpx();
+}
+async function opxSend(quiet) {
+  const r = parse[CMD.OPX_PUT](await sessionRequest(dev, req.opxPut(OPX.TARGET.TRACK, opxTrack(), opxPk)));
+  checkRc(r.rc);
+  if (!quiet) sayK("opxSent", ` ${opxTrack() + 1}`);
+}
+$("opxread").addEventListener("click", () => op(async () => {
+  opxPk = await opxGet(OPX.TARGET.TRACK, opxTrack());
+  renderOpx();
+  sayK("opxRead", ` ${opxTrack() + 1}: ${OX.name(opxPk)}`);
+}));
+$("opxsend").addEventListener("click", () => op(() => opxSend(false)));
+$("opxload").addEventListener("click", () => op(async () => {
+  const i = +$("opxslot").value;
+  opxPk = await opxGet(OPX.TARGET.FACTORY, i);
+  renderOpx();
+  sayK("opxLoaded", ` F${i + 1}: ${OX.name(opxPk)}`);
+}));
+$("opxinit").addEventListener("click", () => opxLoad().then(() => { opxPk = OX.defaults(); renderOpx(); }));
+/* the opsix comparison test patches (opx_tests.js) into empty user presets: the selected track's sound (an OPX track:
+   its VOICE and track settings) with ALG PAT, ATK and DEC 0, SLOT OWN, and each test's patch. Never over a used slot;
+   at most the 16 OPX user presets the firmware keeps (opx_store.c UPX_N), less those already used */
+const OPX_USER_MAX = 16;
+$("opxtests").addEventListener("click", () => libOp(async (d, rqf) => {
+  await opxLoad();
+  const T = await import("./opx_tests.js");
+  const list = T.make(OX);
+  const dump = parse[CMD.DUMP](await rqf(req.dump()), d.info);
+  if (dump.engine !== d.info.opx.engine) { sayK("opxTestsNeedOpx"); return; }
+  d.bank = await bank.list(rqf);
+  const used = d.bank.slots.filter((s) => s.used && s.engine === d.info.opx.engine).length;
+  const free = d.bank.slots.filter((s) => !s.used).map((s) => s.slot);
+  const n = Math.min(list.length, free.length, Math.max(0, OPX_USER_MAX - used));
+  if (!n) { sayK("opxTestsNoRoom"); return; }
+  if (!confirm(t("opxTestsConfirm").replace("{n}", n).replace("{m}", list.length))) return;
+  const pe0 = d.info.pe0, p = dump.p.slice();
+  const own = parse[CMD.DESC](await rqf(req.desc(0, pe0 + 7))).max - 1;   /* (SLOT: OWN before INIT, the last: 126 since
+                                                                         * 0.2.0, the factory count before) */
+  p[pe0] = 0; p[pe0 + 1] = 0; p[pe0 + 2] = 0; p[pe0 + 7] = own;   /* ALG PAT, ATK DEC 0, SLOT OWN */
+  for (let i = 0; i < n; i++) {
+    sayK("opxTestsProgress", ` ${i + 1}/${n}: ${slotName(free[i])} ${list[i].name}`);
+    checkRc(await bank.put(rqf, free[i], { name: list[i].name, engine: dump.engine, p, pattern: null, grid: null, opx: list[i].pk }, d.info));
+    await refreshSlot(free[i], d);
+  }
+  sayK("opxTestsDone", ` ${n}: ${slotName(free[0])} … ${slotName(free[n - 1])}` + (n < list.length ? ` (${list.slice(n).map((x) => x.name).join(", ")} ${t("opxTestsLeft")})` : ""));
+}));
+$("opximport").addEventListener("click", () => $("opxfile").click());
+$("opxfile").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  await opxLoad();
+  const b = new Uint8Array(await f.arrayBuffer());
+  if (!OX.ok(b)) { sayK("opxBadFile", `: ${f.name}`); return; }
+  opxPk = b;
+  renderOpx();
+  sayK("opxLoaded", ` ${f.name}: ${OX.name(opxPk)}`);
+});
+$("opxexport").addEventListener("click", () => opxLoad().then(() => downloadBytes(`${fileSlug(OX.name(opxPk) || "opx")}.opx`, opxPk)));
 
 $("connect").addEventListener("click", () => {
   if (dev) { wantConnected = false; disconnect(); } else connect();
