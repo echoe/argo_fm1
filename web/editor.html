@@ -414,8 +414,14 @@ const CMD = { INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 
   OPX_GET: 121, OPX_PUT: 122 };                    /* (OPX fork: firmware/src/editor_opx.c) */
 /* OPX fork: OPX patches (INFO opx): targets 0 a track, 1 a factory patch, 2 a user preset's; the record as 337 bytes */
 const OPX = { TARGET: { TRACK: 0, FACTORY: 1, USER: 2 } };
+/* OPX listing not implemented right, so adding no-op stubs so the tab/mock paths don't throw ReferenceError. */
+async function opxRefresh() {}
+async function opxLoad() { return null; }
 let opxNames = null;   // device-supplied OPX names; null = not fetched yet
 let opxAsked = false;  // ensures opxRefresh is only requested once
+/* setting more things as null at the beginning of the script */
+let dev = null;        /* {link, input, output, info, pdesc[], gdesc[], names[][], dump, steps[], slotUsed[],
+                          keys[] (paramKeys), watch (pushes on), bank ({total, slots[]} or null: no user bank)} */
 /* frames the device sends on its own (while WATCH is on); never replies */
 const PUSH = new Set([CMD.CHANGED, CMD.RELOAD, CMD.STEP_CHANGED, CMD.TRACK_CHANGED]);
 /* user preset bank: name 1..12 printable ASCII, a 16-step pattern of (note, flags 1 acc 2 slide 4 tie) */
@@ -3328,8 +3334,6 @@ let mock = null;
 
 /* -------------------------------------------------------------- state --- */
 let access = null;     /* MIDIAccess */
-let dev = null;        /* {link, input, output, info, pdesc[], gdesc[], names[][], dump, steps[], slotUsed[],
-                          keys[] (paramKeys), watch (pushes on), bank ({total, slots[]} or null: no user bank)} */
 let busy = 0;          /* multi-request operations in progress: no polling */
 /* A completion from an unplugged device must not release a new session's work. */
 let busyEpoch = 0;
@@ -3392,7 +3396,7 @@ const LAYOUT = (pe0) => [
   /* 1.2: as the device shows them: HOME > CLOCK (BPM SWG; CLK not here), MENU > AUDIO TUNE, MENU > MIDI > MIDI IN (G_ROUTE) */
   { t: "GLOBAL", tab: "setgroups", pages: [["CLOCK", 1, [0, 1, 2]], ["AUDIO", 1, [3]], ["MIDI", 1, [14]]] },
 ];
-/* globals that are actions or placeholders on the device: buttons instead, or hidden */
+/* actions or placeholders on the device that are global params: buttons instead, or hidden */
 const G_SKIP = new Set(["SLOT", "NAME", "LOAD", "SAVE", "ENG", "SET", "CLRSQ", "INIT", "MIDI", "SYNC", "CPU", "CLK"]);
 const key = (s, id) => s + ":" + id;
 const engName = () => (dev && dev.info && dev.dump ? dev.info.engines[dev.dump.engine] : "");

@@ -15,6 +15,8 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
+import { Linter } from "eslint";
+import globals from "globals";
 import { logicalImage, productOf } from "./fm1pkg.js";
 import { Updater, pack7, unpack7 } from "./fm1ota.js";
 
@@ -1730,6 +1732,25 @@ function editorTabs() {
   ok(!err, "editor: page script compiles" + (err ? ` (${err})` : ""));
   ok(!/#[0-9a-f]{3,6}\b/i.test(html.slice(html.indexOf("[hidden]") - 6000, html.indexOf("[hidden]")).replace(/:root[^}]*\}/g, "")),
     "editor: no colours beyond the black / white tokens in the new styles");
+/* the page script has no undefined variables (the opxNames regression):
+   compiling above catches syntax errors only — a read of a name that was
+   never declared compiles fine and throws ReferenceError only when that
+   path runs in the browser. */
+{
+  const errors = new Linter().verify(script, [{    
+    files: ["editor.html"],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: "script",   // editor.html uses a classic inline <script>
+      globals: globals.browser,
+    },
+    rules: { "no-undef": "error" },
+  }], { filename: "editor.html" });
+  for (const m of errors)
+    console.log(`  editor.html:${m.line}:${m.column}  ${m.message}`);
+  ok(errors.length === 0,
+     "editor: no undefined variables" + (errors.length ? ` (${errors.length} found, first above)` : ""));
+}
 }
 
 /* ------------------------------------------------- editor icons (Fukiai) --- */
