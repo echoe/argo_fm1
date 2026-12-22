@@ -310,6 +310,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.9.1 - adding tables to wavetone, and trying to fix the opx4 issue where it simply breaks sound occasionally
 - 1.9.0 - Fixed tests.
 - 1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
 - 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
