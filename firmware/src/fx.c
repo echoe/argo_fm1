@@ -1687,8 +1687,8 @@ static void voice_cost_cap(void)
         if (cost <= VCOST_MAX)
             return;
         k = voice_victim(0, 0, &vp);
-        if (k == NVOICE)
-            return;
+        if (k == NVOICE || ENGINES[vp->engine]->oneshot)
+            return;                                      /* never cut a drum hit for cost */
         voice_kill(&vp->v[k]);
     }
 }
