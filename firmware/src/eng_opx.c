@@ -1119,7 +1119,7 @@ static uint8_t opx_sample_order;             /* tests: every patch sample by sam
         y = yo[CTL - 1], yp = yo[CTL - 2];                                                                           \
     } else                                                                                                           \
         for (i = 0; i < CTL; i++) {                                                                                  \
-            uint32_t p = ph + ((uint32_t)mod[i] << 18) + (uint32_t)(((y + yp) >> 1) * fbq);                          \
+            uint32_t p = ph + ((uint32_t)mod[i] << 18) + (uint32_t)(opx_sq15((y + yp) >> 1) * fbq); \
             int32_t s = (WAVE);                                                                                      \
             (void)p;                                                                                                 \
             yp = y;                                                                                                  \
@@ -1675,7 +1675,7 @@ static inline __attribute__((always_inline)) int32_t opx_loop(const opx_rt_t *re
                     mix += y[kk];
                 continue;
             }
-            p = ph[kk] + ((uint32_t)mod << 18) + (uint32_t)(((y[kk] + yp[kk]) >> 1) * fbq[kk]);
+            p = ph[kk] + ((uint32_t)mod << 18) + (uint32_t)(opx_sq15((y[kk] + yp[kk]) >> 1) * fbq[kk]);
             s = waves ? opx_wave(r, kk, &tb[kk], p, nb[kk][i]) : sine_i(p);
             yp[kk] = y[kk];
             y[kk] = (s * g[kk]) >> 15;
