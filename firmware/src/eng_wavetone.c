@@ -244,7 +244,7 @@ static void wvt_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     const int16_t *p = t->p;
     wvt_slot_t *S = wvt_slot_of(t, v);
     wvt_o_t o1, o2;
-    uint32_t fam = (uint32_t)p[WP_TABL] & WT_NFAMu, intr = (uint32_t)p[WP_INTR] & 3u, nty = (uint32_t)p[WP_NTYP] & 3u, i, k;
+    uint32_t fam = (uint32_t)p[WP_TABL] & WT_NFAM, intr = (uint32_t)p[WP_INTR] & 3u, nty = (uint32_t)p[WP_NTYP] & 3u, i, k;
     int32_t shp = (m->shape - (64 << 8)) >> 8, drf = p[WP_DRFT], nlev = clamp(p[WP_NLEV], 0, 127), ndec = clamp(p[WP_NDEC], 0, 127);
     int32_t g1 = clamp(p[P_E2], 0, 127) * 258, g2 = clamp(p[P_E6], 0, 127) * 258, dc1 = 0, dc2 = 0;
     int32_t pt1 = m->pitch16 + clamp(p[P_E3], -24, 24) * 16, pt2 = m->pitch16 + clamp(p[P_E7], -24, 24) * 16;
