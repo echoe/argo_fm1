@@ -66,7 +66,7 @@
                                  /*   LP: no filter (a sound of before 1.x is untouched) */
 
 static const char *const N_WVT_INTR[] = {"OFF", "SYNC", "RING", "FM"};
-static const char *const N_WVT_TABL[] = {"PRIM", "HARM"};
+static const char *const N_WVT_TABL[] = {"PRIM", "HARM", "METL", "SPKT"};
 static const char *const N_WVT_PHAS[] = {"RST", "FREE"};
 static const char *const N_WVT_NTYP[] = {"WHT", "PNK", "RED", "DIGI"};
 
@@ -89,7 +89,7 @@ ENG_MEM_FITS("WAVETONE", sizeof(wvt_slot_t) * WVT_POLY);
 /* the operator slots as WAVETONE names them (see the top). Ranges and defaults as TP's where the label is not bipolar */
 static const param_desc_t WVT_TD[P_FM4_LEVEL - P_FM1_ATK + 1] = {
     [WP_INTR - P_FM1_ATK] = {"INTR", F_ENUM, 0, 3, 0, N_WVT_INTR, 0},
-    [WP_TABL - P_FM1_ATK] = {"TABL", F_ENUM, 0, 1, 0, N_WVT_TABL, 0},
+    [WP_TABL - P_FM1_ATK] = {"TABL", F_ENUM, 0, 3, 0, N_WVT_TABL, 0},
     [WP_OFS1 - P_FM1_ATK] = {"OFS1", F_INT, -64, 63, 0, 0, "ct"},
     [WP_OFS2 - P_FM1_ATK] = {"OFS2", F_INT, -64, 63, 0, 0, "ct"},
     [WP_DRFT - P_FM1_ATK] = {"DRFT", F_PCT, 0, 127, 0, 0, 0},
@@ -244,7 +244,7 @@ static void wvt_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     const int16_t *p = t->p;
     wvt_slot_t *S = wvt_slot_of(t, v);
     wvt_o_t o1, o2;
-    uint32_t fam = (uint32_t)p[WP_TABL] & 1u, intr = (uint32_t)p[WP_INTR] & 3u, nty = (uint32_t)p[WP_NTYP] & 3u, i, k;
+    uint32_t fam = (uint32_t)p[WP_TABL] & WT_NFAMu, intr = (uint32_t)p[WP_INTR] & 3u, nty = (uint32_t)p[WP_NTYP] & 3u, i, k;
     int32_t shp = (m->shape - (64 << 8)) >> 8, drf = p[WP_DRFT], nlev = clamp(p[WP_NLEV], 0, 127), ndec = clamp(p[WP_NDEC], 0, 127);
     int32_t g1 = clamp(p[P_E2], 0, 127) * 258, g2 = clamp(p[P_E6], 0, 127) * 258, dc1 = 0, dc2 = 0;
     int32_t pt1 = m->pitch16 + clamp(p[P_E3], -24, 24) * 16, pt2 = m->pitch16 + clamp(p[P_E7], -24, 24) * 16;
