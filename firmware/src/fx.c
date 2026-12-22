@@ -1493,6 +1493,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
  * when built, nothing when retired. An estimate: it only steers the split, the sound does not depend on it */
 #if FELUCCA_CPU2
 static uint16_t part_cost[NTRK];                        /* the last block's, per part */
+#endif
 static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, FELUCCA_SAMPLE ? 70 : 0, 174, 144, FELUCCA_OPX ? 333 : 0, FELUCCA_GRAIN ? 189 : 0, 309, 113, 134,
                                              181,
                                              FELUCCA_SLICE ? 129 : 0,   /* (SAMPLE, GRAIN, SLICE: 0 when retired) */
@@ -1510,7 +1511,6 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
                                              178    /* WAVETONE (host ns per voice, tests/wavetone_test.c: ANALOG 9.9, FMTONE 11.2, WAVETONE 14.5; the same fit) */
 #endif
 };   /* (slot 7, OPX: 333, four operators, per-operator envelopes and an effect chain: tests/opx_test.c, 1.84 x FM6 on the host; the same fit) */
-#endif
 
 /* one synth part into the dry mix and the sends of sm (mx[0]; mx[1] on the second core); a part with no voice sounding costs
  * the LFO tick and a cleared buffer only (after the DIST tail has run out) */
@@ -1671,6 +1671,28 @@ static uint32_t mix_split(void)
 }
 #endif
 
+/* Cost cap (before any part renders): 8 voices of a heavy engine overrun the block before the
+ * overload shed (audio.c) can react, so keep the sounding voices' summed ENG_VCOST under VCOST_MAX.
+ * voice_victim's order: oldest released, extra UNISON, oldest held but not a part's bass. */
+#define VCOST_MAX 1400u          /* 4 OPX voices, or 8 ANALOG. Lower = safer, higher = more notes */
+static void voice_cost_cap(void)
+{
+    for (;;) {
+        uint32_t p, i, k, cost = 0;
+        track_t *vp = 0;
+        for (p = 0; p < NPART; p++)
+            for (i = 0; i < NVOICE; i++)
+                if (trk[p].v[i].active && trk[p].v[i].stage != 4u)
+                    cost += ENG_VCOST[trk[p].engine % NENGINES];
+        if (cost <= VCOST_MAX)
+            return;
+        k = voice_victim(0, 0, &vp);
+        if (k == NVOICE)
+            return;
+        voice_kill(&vp->v[k]);
+    }
+}
+
 static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
@@ -1679,6 +1701,7 @@ static void mix_block(int32_t *out, uint32_t n)
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
     events_block(n);
+    voice_cost_cap();
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
 #if FELUCCA_CPU2
     uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;

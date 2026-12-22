@@ -48,7 +48,7 @@
                                   * ENG_MEM_PART: 4928 B of the pool back. A line of 13.6 ms at the full rate (was 16.5); longer TIMEs run it slower, as before;
                                   * COMB's lowest pitch is 74 Hz (was 61) */
 #endif
-#define OPX_POLY 5               /* engine_t.poly (Argo: was 6, as FM6: the pool is needed by the ELEK reverb) */
+#define OPX_POLY 3               /* engine_t.poly (the pool is needed by the ELEK reverb, and also at 5 I'm hearing CPU overload) */
 #define OPX_NOP 4                /* OPX-4: four operators, one per knob */
 #define OPX_NALG 8               /* preset algorithms (the classic four-operator set); 8 = USER */
 #define OPX_USER 8u
@@ -899,7 +899,7 @@ typedef struct {                 /* a sounding note: 692 bytes (OPX Solo 700) */
     opx_eg_t eg[OPX_NOP];
     opx_noise_t nz[OPX_NOP];     /* M2: the noise waveforms' state */
     int32_t dc;
-    uint8_t live, down, rsv[2];
+    uint8_t live, down, last, rsv[2];
     opx_eg_t egm[3];             /* M4: EG1; M5: EG2, EG3 */
     opx_lfo_t lfo[3];            /* M4: LFO1; M5: LFO2, LFO3: KSYNC VOICE (else the part's: opx_lfoc) */
     int32_t lfade[3];            /* .. FADE's level, Q24 */
@@ -996,7 +996,7 @@ static void opx_note_on(track_t *t, voice_t *v)
         const opx_note_t *o = (const opx_note_t *)ENG_MEM(t - trk) + k;
         others |= o != n && o->live && o->down;
     }
-    fresh = (!v->env && !v->env_out) || !n->live;       /* from silence: phases, outputs, gains from 0 */
+    fresh = !n->live || !n->down || n->last != (uint8_t)v->note; /* steal / new pitch / released: reset; held same-pitch retrigger: keep continuity */
     for (k = 0; k < OPX_NOP; k++) {
         opx_eg_t *e = &n->eg[k];
         if (fresh) {
@@ -1050,6 +1050,7 @@ static void opx_note_on(track_t *t, voice_t *v)
         memset(n->fst, 0, sizeof n->fst);
         memset(opx_dline(t, v), 0, OPX_DLY * sizeof(int16_t));   /* (M2b: no echo of an earlier note) */
     }
+    n->last = (uint8_t)v->note;
     n->live = n->down = 1;
 }
 
