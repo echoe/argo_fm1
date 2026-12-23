@@ -91,7 +91,7 @@
 <ul>
 <li>Install Argo: <a href="https://echoe.github.io/argo_fm1/">web installer</a>
 </li>
-<li>Edit (upload patches, edit FM6/LEAD/OPx4 patches ... this is not tested between versions, please let me know if you see issues): <a href="https://echoe.github.io/argo_fm1/webapp/editor/">web editor</a>
+<li>Edit (upload and edit FM6/LEAD patches, upload/download other patches): <a href="https://echoe.github.io/argo_fm1/webapp/editor/">web editor</a>
 </li>
 <li>Build: <a href="https://github.com/echoe/argo_fm1/blob/main/BUILDING.md">BUILDING.md</a>
 </li>
@@ -127,7 +127,6 @@
 <p>FM6 engine: msfa from Dexed by Google Inc. and Pascal Gauthier (Apache-2.0)</p>
 <p>WAVETONE, FMTONE, SWARM all come from Mini-Tone.</p>
 <p>The LEAD engine is AI-ported from Synth2, an AI-ified remake of Synth1, with additional assistance from multiple ports that people did after I asked Claude to start this work.</p>
-<p>The OP-X4 engine is ported from https://github.com/thomasgregorymarsden-code/Felucca-opx.</p>
 <p>M-VAVE and FM-1 are trademarks of their respective owners. Argo is not affiliated with or endorsed by them.</p>
 <h1 id="changes-from-felucca">Changes from Felucca</h1>
 <p>Argo is built off of Felucca but has many tweaks. The 'selling point' features are:</p>
@@ -254,7 +253,7 @@
 </li>
 <li>FM-TONE - 4-operator visual FM engine
 </li>
-<li>WAVETONE - 2-oscillator wavetable VA synth
+<li>WAVETONE - 2-oscillator wavetable VA synth, with two new tables to choose from and make sounds from.
 </li></ul>
 <p>From Jiant:</p>
 <ul>
@@ -266,7 +265,7 @@
 </li>
 <li>SH-DRUM - Simple two-oscillator drum engine with effects and drum-focused envelopes
 </li>
-<li>OPX - four-operator FM, one operator to a knob. This is a modified version of the OPX engine with the hope of having it be more editable.
+<li>ADDCOMB - Simple additive synth with 2-combfilter-FM, and an analog-style filter.
 </li></ul>
 <p>For the synths specific to this firmware I'm also going to break the full controls down.</p>
 <p>LEAD controls/features in depth:</p>
@@ -303,27 +302,11 @@
 </li>
 <li>An ending LP/BP/HP filter.
 </li></ul>
-<p>OPx controls/features in depth:</p>
+<p>AddComb controls/features in depth:</p>
 <ul>
-<li>8 'standard' algorithms and then a user algorithm where you can pick exactly how much each operator feeds into each other operator.
+<li>Additive synth with 2 comb filters, then an analog filter behind that.
 </li>
-<li>Different MODEs per operator: FM, FILTER FM, Wavefolding, Effect, Bypass, Mute.
-</li>
-<li>Within the modes, different wavetables: SINE, SINE12(lower res), SINE8(lower res), TRI, SAW, SAWHD(higher res), SQUARE, SQRHD, Additive Saw/Square/Triangle, 8 further additive waves, and sample+hold, white, pink, and blue noise.
-</li>
-<li>Effects: Peak and Shelf EQ, Phaser, Short Delay, Comb, Distortion, Drive, DEC, Waveshaper, punch
-</li>
-<li>Pitch, envelope, keytrack, and routing per operator
-</li>
-<li>3 LFOs
-</li>
-<li>Unique filters: LPF 12, 24, MS-20, Polysix; HPF 12, 24, MS-20; BPF 6, 12
-</li>
-<li>3 effect slots at the end with the previously-mentioned effects
-</li>
-<li>12 'Virtual Patch' slots
-</li>
-<li>An 'OP GRID' page that lets you edit things per operator quickly
+<li>Controls: Spectrum type (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN), inharmonics (1-16), tilt EQ, Comb Mix. Comb: Feedback (both filters), Tune (Filter 1 only), FM between Filters (-100 to +100%), Damping. And then an analog-style filter (from ANALOG) at the end.
 </li></ul>
 <h2 id="other-changes">Other changes</h2>
 <h3 id="argo-theme">Argo theme</h3>
@@ -332,7 +315,7 @@
 <p>You can still change it in the menu, but it's set to page between pages by default. I hate clicking the button multiple times to page between them every time, so this default was changed.</p>
 <h3 id="48-user-presets">48 user presets</h3>
 <p>We've removed the saved patterns from presets in order to have more space to add additional presets.</p>
-<p>Note: FM6 is limited to 32 patches. OP-X is limited to 16 patches.</p>
+<p>Note: FM6 is limited to 32 patches.</p>
 <h3 id="different-main-effects">Different main effects</h3>
 <p>The chorus effect is now more like a more pleasing, synthesizer-type chorus. The delay and reverb also have had additional options added {from the MINI-TONE firmware] that in my opinion sound much better and are more flexible.</p>
 <h3 id="edit-del-step-reminder">EDIT DEL STEP reminder</h3>
@@ -366,6 +349,8 @@
 </li></ul>
 <h2 id="changelog">Changelog</h2>
 <ul>
+<li>1.9.1 - replacing op-x engine with addcomb (additive+comb) engine because op-x is just too heavy. adding two additional waves to WAVETONE. re-expanded slicer/DJFX length
+</li>
 <li>1.9.0 - Fixed tests.
 </li>
 <li>1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
