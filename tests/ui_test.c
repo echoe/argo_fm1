@@ -5202,6 +5202,9 @@ static int test_fm4_retired(void)
                                             "SAMPLE",
 #endif
                                             "VOICE", "TRIO",
+#if FELUCCA_ADDCOMB
+                                            "ADDCOMB",
+#endif
 #if FELUCCA_GRAIN
                                             "GRAIN",
 #endif

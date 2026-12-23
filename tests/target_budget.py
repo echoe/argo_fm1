@@ -17,7 +17,7 @@ import sys
 FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_render_custom", "phase_render", "phase_render_f", "lofi_render", "formant_render",
          "trio_render", "trio_pass",
          "grain_render", "grain_block", "phys_render", "drum_render", "fm6_render", "fm6_op_run", "fm6_op_fb", "px_modal_block", "px_modal_run", "px_memb_block",
-         "opx_render", "opx_loop_sine", "opx_loop_wave", #opx4 tests
+         "addcomb_render", # addcomb test
          "lead_render", #lead tests
          "dx_run", "dx_layer", #drumx tests
          "swm_render", #swarm

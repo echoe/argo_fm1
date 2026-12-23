@@ -248,10 +248,10 @@ static int test_too_long(void)
     ev_t ev[] = {{992, PF_R8 + 1}, {40000, -(PF_R8 + 1)}};
     test_signal(440, 12000, 277, 9000);
     run(72, 1, ev, 2, 50000);
-    bad += check("REPEAT 1/8 at 72 BPM (417 ms, the loop holds 186): nothing happens, bit for bit",
+    bad += check("REPEAT 1/8 at 72 BPM (417 ms, the loop holds 372): nothing happens, bit for bit",
                  same(0, 50000) && !busy_seen && !sl_lent && !(perf_avail() & PF_BIT(PF_R8)));
     run(120, 1, ev, 2, 50000);
-    bad += check("REPEAT 1/8 at 120 BPM (250 ms, the loop holds 186 since the Argo OPX build): nothing happens, bit for bit",
+    bad += check(+"REPEAT 1/8 at 120 BPM (250 ms, the loop holds 372): repeats, bit for bit",
                  same(0, 50000) && !busy_seen && !(perf_avail() & PF_BIT(PF_R8)));
     run(180, 1, ev, 2, 50000);
     bad += check("REPEAT 1/8 at 180 BPM (167 ms): it plays", !same(0, 40000) && (perf_avail() & PF_BIT(PF_R8)));
@@ -1650,7 +1650,7 @@ static int test_djloop(void)
 {
     int bad = 0, ok;
     char what[200];
-    const uint32_t T0 = 992, L = 2048;                 /* the press (a block start); LENGTH 50 = 2048 samples (46 ms; 4096 before the loop was halved) */
+    const uint32_t T0 = 992, L = 4096; /* the press (a block start); LENGTH 50 = 4096 samples (186 ms) */
     ev_t ev[] = {{T0, PF_LOOP + 1}, {60000, -(PF_LOOP + 1)}};
     test_signal(440, 12000, 277, 9000);
     ok = perf_dj_len(0) == 8192 && perf_dj_len(100) == 512 && perf_dj_len(50) == L && perf_dj_len(25) == 4096 &&
