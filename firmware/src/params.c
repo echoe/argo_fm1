@@ -277,6 +277,10 @@ static const param_desc_t *eng_xdesc(uint32_t e, uint32_t id)
         return 0;
     if (e == ENGI_LEAD)
         return lead_xdesc(id);
+#if FELUCCA_ADDCOMB
+    if (e == ENGI_ADDCOMB)
+        return addcomb_xdesc(id);
+#endif
 #if FELUCCA_SWARM
     if (e == ENGI_SWARM)
         return swm_xdesc(id);
@@ -628,6 +632,9 @@ static const page_t PAGES[] = {
 #endif
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
+#if FELUCCA_ADDCOMB
+    {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_FM1_SUS, P_FM1_REL, P_FM1_ATK}, ENGI_ADDCOMB + 1}, /* ADDCOMB only: TYPE CUT RES KTR */
+#endif
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_E7}},   /* ANALOG only (1.5, #104): TYPE CUT RES KTR */
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
