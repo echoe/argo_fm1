@@ -1654,11 +1654,11 @@ static int test_djloop(void)
     const uint32_t T0 = 992, L = 4096; /* the press (a block start); LENGTH 50 = 4096 samples (186 ms) */
     ev_t ev[] = {{T0, PF_LOOP + 1}, {60000, -(PF_LOOP + 1)}};
     test_signal(440, 12000, 277, 9000);
-    ok = perf_dj_len(0) == 8192 && perf_dj_len(100) == 512 && perf_dj_len(50) == L && perf_dj_len(25) == 4096 &&
-         perf_dj_len(75) == 1024 && perf_dj_len(10) > perf_dj_len(11) && !(perf_dj_len(37) & 1u) &&
+    ok = ok = perf_dj_len(0) == 16384 && perf_dj_len(100) == 1024 && perf_dj_len(50) == L && perf_dj_len(25) == 8192 &&
+         perf_dj_len(75) == 2048 && perf_dj_len(10) > perf_dj_len(11) && !(perf_dj_len(37) & 1u) &&
          perf_dj_speed(0) == 65536 && perf_dj_speed(-50) == 0 && perf_dj_speed(-100) == -65536 &&
          perf_dj_speed(100) == 131072 && perf_dj_speed(-25) == 32768;
-    bad += check("DJ LOOP: KNOB 3 -> length 186 .. 12 ms (halved a quarter turn), KNOB 1 -> speed -1x .. 1x .. 2x, 0 at -50", ok);
+    bad += check("DJ LOOP: KNOB 3 -> length 372 .. 23 ms (halved a quarter turn), KNOB 1 -> speed -1x .. 1x .. 2x, 0 at -50", ok);
     {   /* 1x: records LENGTH live, then loops it */
         int32_t el, er, el2;
         run_dj(0, 50, NULL, 0, ev, 2, 100000);
