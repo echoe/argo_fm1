@@ -31,7 +31,7 @@ function device(objs, opt = {}) {
     }
     if (cmd === BACKUP_CMD.PUT) {
       const [op, id] = a;
-      if (op === 0 && id > (opt.maxId ?? 14)) { d.log.push(`refused ${id}`); return [op, id, 1]; }   // (an older firmware)
+      if (op === 0 && id > (opt.maxId ?? 9)) { d.log.push(`refused ${id}`); return [op, id, 1]; }   // (an older firmware)
       if (op === 0) { d.staged = { id, size: bkR32(a, 2), crc: bkR32(a, 7), bytes: [] }; return [op, id, 0]; }
       if (op === 1) {
         if (opt.failChunk === id) return [op, id, 2];
@@ -103,19 +103,6 @@ ok([0, 1, 2, 6].every((id) => target.objs.get(id).every((v, i) => v === objs.fin
   const to103b = device([]);
   await restoreBackup(to103b.request, newFile);
   ok(to103b.objs.get(9).every((v, i) => v === patches[i]), "backup: a 1.0.3 archive restores id 9");
-}
-{   /* OPX fork 0.2: an archive onto 0.1.0 (no ids 10..14) skips them; onto 0.2 they restore, 14 after 0 */
-  const pair = rnd(3496, 10), live = rnd(1736, 11);
-  const opxFile = await captureBackup(device([...objs, [10, pair], [14, live]]).request, "0.2");
-  const to010 = device([], { maxId: 9 });
-  await restoreBackup(to010.request, opxFile);
-  ok([10, 11, 12, 13, 14].every((id) => to010.log.includes(`refused ${id}`) && !to010.objs.has(id)) && to010.log.filter((x) => typeof x === "number").at(-1) === 0,
-    "backup: a 0.2 archive onto 0.1.0: the OPX objects skipped, the rest restored");
-  const to02 = device([]);
-  await restoreBackup(to02.request, opxFile);
-  const lg = to02.log.filter((x) => typeof x === "number");
-  ok(to02.objs.get(10).every((v, i) => v === pair[i]) && to02.objs.get(14).every((v, i) => v === live[i]) &&
-     lg.at(-1) === 14 && lg.at(-2) === 0, "backup: a 0.2 archive restores its OPX objects, the tracks' patches after the live music");
 }
 const failing = device([], { failChunk: 2 });
 ok(await athrows(() => restoreBackup(failing.request, file)) && failing.log.includes("abort 2") && !failing.log.includes(0), "backup: a refused chunk aborts that object and stops before the live music");
