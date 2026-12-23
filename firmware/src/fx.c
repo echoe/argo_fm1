@@ -1494,7 +1494,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 #if FELUCCA_CPU2
 static uint16_t part_cost[NTRK];                        /* the last block's, per part */
 #endif
-static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, FELUCCA_SAMPLE ? 70 : 0, 174, 144, FELUCCA_OPX ? 333 : 0, FELUCCA_GRAIN ? 189 : 0, 309, 113, 134,
+static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, FELUCCA_SAMPLE ? 70 : 0, 174, 144, FELUCCA_ADDCOMB ? 200 : 0, FELUCCA_GRAIN ? 189 : 0, 309, 113, 134,
                                              181,
                                              FELUCCA_SLICE ? 129 : 0,   /* (SAMPLE, GRAIN, SLICE: 0 when retired) */
 #if FELUCCA_SHDRUM

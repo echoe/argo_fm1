@@ -9,13 +9,6 @@
  * and layer cells, graph annotations, document text; L (28 px) the one big readout of a screen. Where M cannot fit
  * (a card value with its unit wider than the card, a dialog question or a header message too long) it is set in S;
  * free text (names) is ellipsised at its size. */
-/* (OPX fork) Felucca's FLT and SHP routes (ENV / LFO DEST, the matrix's CUT and SHP) do nothing on an OPX track: their
- * cards DIM (eng_opx.c OPX_FELUCCA_MACROS) */
-#if FELUCCA_OPX
-static int opx_route_off(const track_t *t) { return !OPX_FELUCCA_MACROS && t->eng_req % NENGINES == ENGI_OPX; }
-#else
-static int opx_route_off(const track_t *t) { (void)t; return 0; }
-#endif
 static void draw_menu(void);
 static int name_on(void);                              /* NAME (ui_name.c) */
 static sset_t lock_held(void);                       /* parameter locks: the steps held on STEP (ui_input.c) */
@@ -1312,18 +1305,6 @@ static void draw_columns(void)
         return;
     }
 #endif
-#if FELUCCA_OPX
-    if (xmat_on()) {                                     /* OPX's EDIT 1 on USER: ALG, ROW, COL, the amount (ui_fm6op.c) */
-        for (c = 0; c < 4u; c++) {
-            const char *lb, *u;
-            int32_t r;
-            uint32_t ic;
-            xmat_card(c, &lb, val, &u, &r, &ic);
-            draw_column(c, lb, val, u, VAL(c), r, ic);
-        }
-        return;
-    }
-#endif
     if (fop_page(cur_page()->graph)) {                   /* FM6: OP, then three of its bytes (ui_fm6op.c) */
         for (c = 0; c < 4u; c++) {
             const char *lb, *u;
@@ -1350,8 +1331,7 @@ static void draw_columns(void)
         card_span_by(span_names, N_MSRC, 0, MS_N - 1, 0);
         draw_column(1, "SRC", N_MSRC[clamp(s, 0, MS_N - 1)], "", s ? VAL(1u) : T_DIM, -1, mod_src_icon(s));
         card_span_by(span_mod_dst, t, 0, MD_N - 1, 0);
-        draw_column(2, "DST", mod_dst_name(t, d), "", d && !(opx_route_off(t) && (d == MD_CUT || d == MD_SHP)) ? VAL(2u) :
-                    T_DIM, -1, mod_dst_icon(t, d));   /* (OPX fork: CUT and SHP do nothing on OPX, DIM) */
+        draw_column(2, "DST", mod_dst_name(t, d), "", d ? VAL(2u) : T_DIM, -1, mod_dst_icon(t, d));
         param_format(&TP[id + 2u], a, val, &unit);
         card_span_of(&TP[id + 2u]);
         draw_column(3, "AMT", val, unit, a ? VAL(3u) : T_DIM, RATIO(&TP[id + 2u], a), mod_src_icon(MS_OFF));
@@ -1510,11 +1490,6 @@ static void draw_columns(void)
             continue;
         }
         if (vp == &TSEL->p[P_LRATE] && TSEL->p[P_LSYNC]) {   /* LFO 2 SYNC on: RATE does nothing, DIM (1.2) */
-            draw_column(c, d->label, val, unit, T_DIM, RATIO(d, *vp), param_icon(d, *vp));
-            continue;
-        }
-        if (opx_route_off(TSEL) &&                      /* OPX: Felucca's FLT and SHP routes do nothing, DIM */
-            (vp == &TSEL->p[P_ED_FLT] || vp == &TSEL->p[P_ED_SHP] || vp == &TSEL->p[P_LD_FLT] || vp == &TSEL->p[P_LD_SHP])) {
             draw_column(c, d->label, val, unit, T_DIM, RATIO(d, *vp), param_icon(d, *vp));
             continue;
         }

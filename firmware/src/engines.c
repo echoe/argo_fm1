@@ -71,8 +71,8 @@ static void wvt_track_loaded(track_t *t) { (void)t; }
 #else
 static void fmt_track_loaded(track_t *t) { (void)t; }
 #endif
-#if FELUCCA_OPX
-#include "eng_opx.c"            /* OPX: altered four-operator FM after the Korg opsix (opx_*.c; its patches live in the sequence banks' sixth objects) */
+#if FELUCCA_ADDCOMB
+#include "eng_addcomb.c" /* ADDCOMB: additive synth + 2 pitch-tracked comb filters (slot 7, was OPX; FELUCCA_OPX flag kept for now) */
 #endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
@@ -92,8 +92,8 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
     &ENG_FORMANT,                /* 5 VOICE (eng_formant.c: "voice" is a sounding note in voice.c) */
     &ENG_TRIO,                   /* 6 */
-#if FELUCCA_OPX
-    &ENG_OPX,                    /* 7 (ENGI_OPX; was WHEEL; FELUCCA_OPX=0 builds without it) */
+#if FELUCCA_ADDCOMB
+    &ENG_ADDCOMB, /* 7 (was WHEEL, then OPX, now ADDCOMB) */
 #else
     &ENG_FM4_GONE,               /* 7: retired (WHEEL, replaced by OPX) */
 #endif
@@ -198,8 +198,8 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     4,                           /* SAMPLE */
 #endif
     5, 6,                        /* VOICE TRIO */
-#if FELUCCA_OPX
-    ENGI_OPX,                    /* OPX (WHEEL's place) */
+#if FELUCCA_ADDCOMB
+    ENGI_ADDCOMB,                /* ADDCOMB (WHEEL's slot) */
 #endif
 #if FELUCCA_GRAIN
     8,                           /* GRAIN */

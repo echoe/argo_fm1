@@ -252,7 +252,7 @@ static uint32_t engine_icon(const char *name)
         {"PHYS", ICON_PHYS},
         {"DRUM", ICON_DRUM},
         {"SHDRUM", ICON_DRUM},
-        {"OPX", ICON_ALGORITHM},              /* OPX (WHEEL's slot) */
+        {"ADDCOMB", ICON_ALGORITHM},          /* slot 7 */
         {"NOISE", ICON_NOISE},
         {"FM6", ICON_MOD},                    /* (symbol_modular: six operators patched; a glyph of its own wanted) */
         {"SWARM", ICON_DETUNE},               /* (the detuned cluster; a glyph of its own wanted) */

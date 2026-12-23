@@ -92,13 +92,14 @@ static uint8_t c1_core[NPART];
 #if FELUCCA_WAVETONE && !FELUCCA_FMTONE
 #error "FELUCCA_WAVETONE is engine 17 and needs the FMTONE engine (16): build with FELUCCA_FMTONE=1, or FELUCCA_WAVETONE=0"
 #endif
-#include "opx_map.h"       /* FELUCCA_OPX (the OPX engine) and where its data lives */
-#if FELUCCA_OPX && !FELUCCA_PATBANK
-#error "FELUCCA_OPX keeps its patches in the sequence banks' sixth objects (patbank_store.c): build with FELUCCA_PATBANK=1, or FELUCCA_OPX=0"
+#ifndef FELUCCA_ADDCOMB
+#define FELUCCA_ADDCOMB 1 /* the ADDCOMB engine (eng_addcomb.c), engine 7: additive synth through two
+                                 * pitch-tracked comb filters; FELUCCA_ADDCOMB=0 builds without it (slot 7 retired) */
 #endif
 #define NENGINES (14 + FELUCCA_SHDRUM + FELUCCA_SWARM + FELUCCA_FMTONE + FELUCCA_WAVETONE)   /* 0..13 always (a retired one is a gone slot: ENG_FM4_GONE), then SHDRUM (14), SWARM (15), FMTONE (16), WAVETONE (17): the other engines keep their numbers */
-#define ENGI_OPX 7u              /* the OPX engine (eng_opx.c): WHEEL's slot 7 (the number stays: stored projects and presets keep pointing at it;
-                                  * WHEEL is no longer built). FELUCCA_OPX=0 builds without it: slot 7 is then a retired one (ENG_FM4_GONE) */
+#define ENGI_ADDCOMB 7u /* the ADDCOMB engine (eng_addcomb.c): slot 7 (the number stays: stored projects and presets keep
+                                  * pointing at it; it was WHEEL's, then OPX's). FELUCCA_ADDCOMB=0 builds without it: slot
+                                  * 7 is then a retired one (ENG_FM4_GONE) */
 #ifndef FELUCCA_ADPCM
 #define FELUCCA_ADPCM 0          /* Felucca 1.8's ADPCM engine (eng_adpcm.c) stays out of Argo: engine number 14 is SHDRUM here (the numbers are
                                   * stored), so it would need renumbering to 18 (after WAVETONE) first, and a ported test/favourites row */
@@ -107,7 +108,7 @@ static uint8_t c1_core[NPART];
 #error "FELUCCA_ADPCM is not ported to Argo's engine numbers (14 is SHDRUM): see core.h"
 #endif
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - !FELUCCA_GRAIN - !FELUCCA_SLICE - !FELUCCA_OPX)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - !FELUCCA_GRAIN - !FELUCCA_SLICE - !FELUCCA_ADDCOMB)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 48u             /* user presets (upreset.c; 1.7.1: 32 before) */
 
