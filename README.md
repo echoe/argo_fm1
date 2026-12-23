@@ -244,7 +244,7 @@ SH-TONE controls/features in depth:
 
 AddComb controls/features in depth:
   - Additive synth with 2 comb filters, then an analog filter behind that.
-  - Controls: Spectrum (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN), inharmonics (1-32), tilt EQ, comb mix. Comb: Feedback (both filters), tune (filter 1 only), FM between filters (-100 to +100%), Damping. And then an analog-style filter (from ANALOG) at the end.
+  - Controls: Spectrum type (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN), inharmonics (1-16), tilt EQ, Comb Mix. Comb: Feedback (both filters), Tune (Filter 1 only), FM between Filters (-100 to +100%), Damping. And then an analog-style filter (from ANALOG) at the end.
 
 ## Other changes
 

@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* ADDCOMB: additive synthesis (<=32 harmonics, spectrum + tilt shaped) through
+/* ADDCOMB: additive synthesis (<=16 harmonics, spectrum + tilt shaped) through
  * two series feedback comb filters with in-loop damping, then an analog-style
  * SVF (FILTER page, borrowed FM1 slots: CUT RES KTR + P_FTYPE).
  *
  *   E0 SPEC   SAW SQR TRI SIN FLAT ODD EVN (odd/even partials only)
- *   E1 NHARM  1..32
+ *   E1 NHARM  1..16
  *   E2 TILT   spectral tilt, -64..63 (gain of partial k *= 2^(tilt*log2(k)/128))
  *   E3 CMIX   comb wet/dry, 0 = pure additive (combs still flushed on note-on)
  *   E4 CFB    comb feedback, -64..63 (comb 2 runs at 7/8 of comb 1's)
@@ -21,9 +21,9 @@
  * m->cutoff) and -> SHP all work as on PHASE.
  * Limits: comb delay clamps to ADDCOMB_LEN samples (~86 Hz period at
  * unison), so very low notes / CTUNE down clamp instead of tracking. */
-#define ADDCOMB_POLY 4
+#define ADDCOMB_POLY 3
 #define ADDCOMB_LEN  512u             /* per comb, per voice; pow2 for & mask */
-#define ADDCOMB_MAXH 32
+#define ADDCOMB_MAXH 16
 #define ADDCOMB_DMIN (1u << 8)        /* shortest delay, Q8 samples */
 #define ADDCOMB_DMAX ((ADDCOMB_LEN - 2u) << 8)
 #define ADDCOMB_TRIM 24576            /* L1 norm target (vs 32767): loudness */
@@ -41,8 +41,7 @@ ENG_MEM_FITS("ADDCOMB", sizeof(addcomb_note_t) * ADDCOMB_POLY);
 static const char *const N_ADD_SPEC[] = {"SAW", "SQR", "TRI", "SIN", "FLAT", "ODD", "EVN"};
 
 static const int16_t ADDCOMB_LOG2K[ADDCOMB_MAXH + 1] = { /* log2(k) in Q8 */
-    0, 0, 256, 406, 512, 594, 662, 719, 768, 812, 850, 886, 918, 947, 975, 1000,
-    1024, 1046, 1068, 1087, 1106, 1124, 1142, 1158, 1174, 1189, 1203, 1217, 1231, 1244, 1256, 1268, 1280};
+    0, 0, 256, 406, 512, 594, 662, 719, 768, 812, 850, 886, 918, 947, 975, 1000};
 static const int16_t ADDCOMB_POW2_16[17] = { /* 2^(i/16) in Q8 */
     256, 267, 279, 292, 304, 318, 332, 347, 362, 378, 395, 412, 431, 450, 470, 490, 512};
 
@@ -231,14 +230,14 @@ static const param_desc_t *addcomb_xdesc(uint32_t id)
 
 /* e[] = {SPEC, NHARM, TILT, CMIX, CFB, CTUNE, CFM, DAMP} */
 static const preset_t ADDCOMB_PRESETS[] = {
-    {"SAWBOW",  {0, 24,  20, 55, 32,  0,   0, 40}, {20, 70, 90, 50},  20, 0, FX(0, 20, 20, 40), PAT(5)},
+    {"SAWBOW",  {0, 16,  20, 55, 32,  0,   0, 40}, {20, 70, 90, 50},  20, 0, FX(0, 20, 20, 40), PAT(5)},
     {"KARPLUS", {4, 16,   0, 90, 48,  0,  25, 30}, {0, 90, 0, 70},    40, 0, FX(0, 0, 30, 50),  PAT(3)},
     {"ORGAN",   {1, 12,   0, 30,  0,  0,   0, 64}, {0, 127, 127, 30},  0, 0, FX(0, 40, 0, 30),  PAT(6)},
-    {"GLASS",   {4, 20,  30, 70, 56,  0,  40, 10}, {0, 95, 0, 90},     0, 0, FX(0, 0, 30, 70),  PAT(7)},
+    {"GLASS",   {4, 16,  30, 70, 56,  0,  40, 10}, {0, 95, 0, 90},     0, 0, FX(0, 0, 30, 70),  PAT(7)},
     {"HOLLOW",  {6, 16, -15, 80, 20,  0,   0, 50}, {10, 80, 80, 60},   10, 0, FX(0, 30, 20, 50), PAT(5)},
     {"SUB+",    {3,  8, -20, 45,-16,  0,   0, 32}, {0, 60, 100, 20},   0, 1, FX(0, 0, 10, 10),  PAT(8)},
-    {"METAL",   {5, 32,  30, 85, 58, -1,  50,  0}, {0, 80, 10, 60},    0, 0, FX(10, 0, 40, 30), PAT(1)},
-    {"PURE ADD",{0, 24,  15,  0, 40,  0,   0, 40}, {15, 75, 85, 55},   15, 0, FX(0, 20, 20, 45), PAT(6)},
+    {"METAL",   {5, 16,  30, 85, 58, -1,  50,  0}, {0, 80, 10, 60},    0, 0, FX(10, 0, 40, 30), PAT(1)},
+    {"PURE ADD",{0, 16,  15,  0, 40,  0,   0, 40}, {15, 75, 85, 55},   15, 0, FX(0, 20, 20, 45), PAT(6)},
 };
 
 static const engine_t ENG_ADDCOMB = {
@@ -246,7 +245,7 @@ static const engine_t ENG_ADDCOMB = {
     .page_title = {"ADD", "COMB"},
     .edit = {
         {"SPEC",   F_ENUM,  0,   6,  0, N_ADD_SPEC, 0},
-        {"NHARM",  F_INT,   1,  32,  16, 0, 0},
+        {"NHARM",  F_INT,   1,  16,  16, 0, 0},
         {"TILT",   F_BIPCT,-64,  63,   0, 0, 0},
         {"CMIX",   F_PCT,   0, 127,  48, 0, 0},
         {"CFB",    F_BIPCT,-64,  63,  32, 0, 0},
