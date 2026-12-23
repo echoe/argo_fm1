@@ -212,7 +212,7 @@ Synths from other firmwares are:
 From Mini-Tone:
 - SWARM - Stacked analog modeling engine
 - FM-TONE - 4-operator visual FM engine
-- WAVETONE - 2-oscillator wavetable VA synth
+- WAVETONE - 2-oscillator wavetable VA synth, with two new tables to choose from and make sounds from.
 
 From Jiant:
 - DRUM-X - Microtonic-modeled drum engine.
@@ -245,17 +245,9 @@ SH-TONE controls/features in depth:
   - Drive/Click/Fold/Crush end of chain effects.
   - An ending LP/BP/HP filter.
 
-OPx controls/features in depth:
-  - 8 'standard' algorithms and then a user algorithm where you can pick exactly how much each operator feeds into each other operator.
-  - Different MODEs per operator: FM, FILTER FM, Wavefolding, Effect, Bypass, Mute.
-  - Within the modes, different wavetables: SINE, SINE12(lower res), SINE8(lower res), TRI, SAW, SAWHD(higher res), SQUARE, SQRHD, Additive Saw/Square/Triangle, 8 further additive waves, and sample+hold, white, pink, and blue noise.
-  - Effects: Peak and Shelf EQ, Phaser, Short Delay, Comb, Distortion, Drive, DEC, Waveshaper, punch
-  - Pitch, envelope, keytrack, and routing per operator
-  - 3 LFOs
-  - Unique filters: LPF 12, 24, MS-20, Polysix; HPF 12, 24, MS-20; BPF 6, 12
-  - 3 effect slots at the end with the previously-mentioned effects
-  - 12 'Virtual Patch' slots
-  - An 'OP GRID' page that lets you edit things per operator quickly
+AddComb controls/features in depth:
+  - Additive synth with 2 comb filters, then an analog filter behind that.
+  - Controls: Spectrum (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN), inharmonics (1-32), tilt EQ, comb mix. Comb: Feedback (both filters), tune (filter 1 only), FM between filters (-100 to +100%), Damping. And then an analog-style filter (from ANALOG) at the end.
 
 ## Other changes
 
@@ -310,7 +302,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
-- 1.9.1 - adding tables to wavetone, and trying to fix the opx4 issue where it simply breaks the drum sound occasionally when I hold a note down
+- 1.9.1 - replacing op-x engine with addcomb (additive+comb) engine, adding two additional waves to WAVETONE
 - 1.9.0 - Fixed tests.
 - 1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
 - 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.
