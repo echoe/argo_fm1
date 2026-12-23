@@ -40,7 +40,7 @@ You can also install locally using tools/fm1_install.sh. Details on how exactly 
 NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Bootloader](https://github.com/jvitkauskas/m-bootloader) to ensure you can boot to reflash your device if you have any issues!
 
 - Install Argo: [web installer](https://echoe.github.io/argo_fm1/)
-- Edit (upload patches, edit FM6/LEAD/OPx4 patches ... this is not tested between versions, please let me know if you see issues): [web editor](https://echoe.github.io/argo_fm1/webapp/editor/)
+- Edit (upload and edit FM6/LEAD patches, upload/download other patches): [web editor](https://echoe.github.io/argo_fm1/webapp/editor/)
 - Build: [BUILDING.md](BUILDING.md)
 - Projects that this firmware uses:
 - - [Felucca](https://github.com/hugelton/Felucca) (Where it all began, this firmware would not exist at all without it. I literally make releases in sync with the Felucca versions ... when I can/care.)
@@ -48,7 +48,6 @@ NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Boo
 - - [felucca-bsp](https://github.com/hugelton/felucca-bsp) (the FM-1 hardware layer, MPL-2.0; Felucca, and by extension Argo, builds on it from 1.7.0)
 - - [Mini-tone](https://github.com/eldontyrellcorp/Mini-Tone) (the SWARM, FM-TONE, and WAVETONE engines, the ELEK reverb and the ping-pong delay)
 - - [Jiant](https://github.com/juanjiant-bit/JIANT) (the DRUM-X engine)
-
 - - [Synth2](https://github.com/chab/oxo_synth2) (the code used to build the LEAD engine)
 
 ## Development and support
@@ -86,8 +85,6 @@ FM6 engine: msfa from Dexed by Google Inc. and Pascal Gauthier (Apache-2.0)
 WAVETONE, FMTONE, SWARM all come from Mini-Tone.
 
 The LEAD engine is AI-ported from Synth2, an AI-ified remake of Synth1, with additional assistance from multiple ports that people did after I asked Claude to start this work.
-
-The OP-X4 engine is ported from https://github.com/thomasgregorymarsden-code/Felucca-opx.
 
 M-VAVE and FM-1 are trademarks of their respective owners. Argo is not affiliated with or endorsed by them.
 
@@ -220,7 +217,7 @@ From Jiant:
 The unique synths in this firmware are:
 - LEAD - Iconic two-oscillator VA engine, with added sub, FM, and Sync
 - SH-DRUM - Simple two-oscillator drum engine with effects and drum-focused envelopes
-- OPX - four-operator FM, one operator to a knob. This is a modified version of the OPX engine with the hope of having it be more editable.
+- ADDCOMB - Simple additive synth with 2-combfilter-FM, and an analog-style filter.
 
 
 For the synths specific to this firmware I'm also going to break the full controls down.
@@ -264,7 +261,6 @@ You can still change it in the menu, but it's set to page between pages by defau
 We've removed the saved patterns from presets in order to have more space to add additional presets.
 
 Note: FM6 is limited to 32 patches.
-OP-X is limited to 16 patches.
 
 ### Different main effects
 
