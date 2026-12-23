@@ -9,14 +9,14 @@
  * keep it in one region per part instead of an array each. The region holds the state of the engine that
  * last claimed it (eng_mem_owner); a switch to another such engine zeroes its engine_t.mem bytes, which is
  * the state each had at power-on, so a switch sounds as it did with the arrays (tests/union_test.c). State
- * that runs on across notes and switches stays outside (GRAIN's random numbers; WHEEL's wheels, until OPX replaced it).
- * Sized by the largest, ADPCM when it is built (else PHYS: 2 x SYMP's slot, 8592 B; OPX is 5 notes and their delay lines, 8540 B; Argo: was
+ * that runs on across notes and switches stays outside (GRAIN's random numbers; WHEEL's wheels, until ADDCOMB replaced it).
+ * Sized by the largest, ADPCM when it is built (else PHYS: 2 x SYMP's slot, 8592 B; was
  * PHYS with 3 voices, 12888 B, before the ELEK reverb needed the pool); an engine that needs more than ENG_MEM_PART grows it for
  * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
 #if FELUCCA_ADPCM
 #define ENG_MEM_PART 13344u    /* ADPCM: its 192 ms echo line, 8 voices and the DSP (13288 B; the host's pointers 13320) */
 #else
-#define ENG_MEM_PART 8592u     /* PHYS: 2 x 4296 B (OPX: (508 + 600 x 2) x 5 = 8540 B, FM6 1776 B: smaller) */
+#define ENG_MEM_PART 8592u     /* PHYS: 2 x 4296 B (FM6 1776 B: smaller) */
 #endif
 static union {
     uint64_t align;
@@ -26,7 +26,7 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #define ENG_MEM(p) ((void *)eng_mem[p].b)  /* part p's region (p < NPART) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
 
-#include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO (WHEEL is replaced by OPX, NOISE by LEAD) */
+#include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO (WHEEL is replaced by ADDCOMB, NOISE by LEAD) */
 #include "../engines/src/eng_phase.c"   /* Felucca-Engines (MIT): PHASE */
 #include "../engines/src/eng_lofi.c"
 #if FELUCCA_SAMPLE
@@ -72,7 +72,7 @@ static void wvt_track_loaded(track_t *t) { (void)t; }
 static void fmt_track_loaded(track_t *t) { (void)t; }
 #endif
 #if FELUCCA_ADDCOMB
-#include "eng_addcomb.c" /* ADDCOMB: additive synth + 2 pitch-tracked comb filters (slot 7, was OPX; FELUCCA_OPX flag kept for now) */
+#include "eng_addcomb.c" /* ADDCOMB: additive synth + 2 pitch-tracked comb filters (slot 7, was ADDCOMB) */
 #endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
@@ -95,7 +95,7 @@ static const engine_t *const ENGINES[NENGINES] = {
 #if FELUCCA_ADDCOMB
     &ENG_ADDCOMB, /* 7 (was WHEEL, then OPX, now ADDCOMB) */
 #else
-    &ENG_FM4_GONE,               /* 7: retired (WHEEL, replaced by OPX) */
+    &ENG_FM4_GONE,               /* 7: retired (WHEEL, replaced) */
 #endif
 #if FELUCCA_GRAIN
     &ENG_GRAIN,                  /* 8 */

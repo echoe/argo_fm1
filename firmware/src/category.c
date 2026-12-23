@@ -33,9 +33,8 @@ static const char *const PRESET_CAT[18] = {
     "KKLL",                      /* 4 SAMPLE: PIANO, (PIANO: the retired TRANH's alias), FLUTE, SAX */
     "PLBF",                      /* 5 VOICE: CHOIR AAH, VOX LEAD, WOW BASS, WHISPER */
     "BLLUP",                     /* 6 TRIO: FAT BASS, ARP LEAD, SYNC LEAD, RING BELL, CHIP CHOIR */
-#if FELUCCA_ADDCOMB
-    "BUPPFBFO", /* 7 ADDCOMB: one letter per preset in eng_addcomb.c's order
-                 * (B=BASS L=LEAD P=PAD U=PLUCK K=KEYS D=DRUM F=FX O=OTHER) */
+if FELUCCA_ADDCOMB
+    "UUKPPBFP", /* 7 ADDCOMB: SAWBOW KARPLUS ORGAN GLASS HOLLOW SUB+ METAL PURE ADD */
 #else
     "",                          /* 7 (retired) */
 #endif

@@ -979,7 +979,7 @@ typedef struct {
         uint8_t c, on;                  /* the sample in the block of 8; the gains have started */
     } ot;
 } ins_t;
-#define CL_LEN 1024u                    /* COMB: its line, samples: half of the track's SLICER buffer (sl_buf; Argo: 2048 before it was halved): the lowest tone 43 Hz */
+#define CL_LEN 2048u                    /* COMB: its line, samples: half of the track's SLICER buffer (sl_buf: the lowest tone 43 Hz */
 static ins_t ins[NTRK] __attribute__((section(".pool")));
 
 static inline int32_t ins_mixq(int32_t m) { return m >= 127 ? 32768 : m <= 0 ? 0 : m * 258; }   /* MIX -> Q15 */
