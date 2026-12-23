@@ -213,11 +213,11 @@ static void test_filter(void)
     for (e = 1; e < NENGINES; e++) {
         if (ENGINES[e] == ENGINES[0] || !ENGINES[e]->npresets)
             continue;
-        if (e == ENGI_SWARM || e == ENGI_FMTONE || e == ENGI_WAVETONE)   /* (SWARM, FMTONE and WAVETONE have a filter of their own that reads TYPE) */
+        if (e == ENGI_SWARM || e == ENGI_FMTONE || e == ENGI_WAVETONE || e == ENGI_ADDCOMB)   /* (SWARM, FMTONE, WAVETONE and ADDCOMB have a filter of their own that reads TYPE) */
             continue;
         same &= phrase_child(e, 0, 0) == phrase_child(e, 0, type_hp);
     }
-    check("TYPE BP / HP on every other engine: its phrase bit for bit (only ANALOG, SWARM, FMTONE and WAVETONE read it)", same);
+    check("TYPE BP / HP on every other engine: its phrase bit for bit (only ANALOG, SWARM, FMTONE, WAVETONE and ADDCOMB read it)", same);
     {
         uint64_t h0 = phrase_child(0, 0, 0), h1 = phrase_child(0, 0, type_bp), h2 = phrase_child(0, 0, type_hp);
         check("ANALOG SAW LEAD: BP and HP sound other than LP (and each other)", h0 != h1 && h0 != h2 && h1 != h2);

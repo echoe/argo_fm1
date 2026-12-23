@@ -115,14 +115,15 @@ def fm6_tables():
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# WAVETONE's wavetables (eng_wavetone.c): two families of eight frames (PRIM: shapes; HARM: harmonic sets), each frame
+# WAVETONE's wavetables (eng_wavetone.c): two families of eight frames (PRIM: shapes; HARM: harmonic sets, 
+# METL: clangorous/bell-like, SPKT: A sine-phase formant), each frame
 # band-limited at six mip levels. A level keeps the harmonics up to its cap H and is stored as 4 .. 8 x H samples (+ the
 # guard point: the linear interpolation needs no wrap); the pitch picks the level (WT_LEVEL_P16): H x f0 stays below
 # 0.9 x Nyquist. Above the last level the engine plays a sine. All frames share one scale per frame (RMS 0.5 of
 # full scale, the peak held to 1.0, then x 0.9: a Gibbs overshoot of 9 % stays inside 16 bits), so the morph keeps its
 # loudness. No frame has DC (the 0th harmonic is not summed).
 WT_NFRAME = 8
-WT_FAMILIES = ("PRIM", "HARM")
+WT_FAMILIES = ("PRIM", "HARM", "METL", "SPKT")
 WT_LEVELS = ((64, 256), (32, 128), (16, 64), (8, 32), (4, 16), (2, 16))      # (harmonic cap H, table length N)
 WT_MAXH = 127
 
@@ -166,6 +167,39 @@ def _wt_frames():
     hm[7] = {h: 1.0 / math.sqrt(h) for h in range(1, WT_MAXH + 1)}
     for i in range(WT_NFRAME):
         fr[("HARM", i)] = {h: (0.0, v) for h, v in hm[i].items() if v > 1e-4}
+    # METL: clangorous/bell-like. Integer harmonics only (a looping table is
+    # periodic by construction), but sparse, prime-heavy sets, scattered
+    # phases and a receding fundamental fake the inharmonicity; SYNC/RING
+    # against a tuned osc 2 supplies the rest.
+    mt = [
+        {1: 1.0, 2: 0.45, 3: 0.18},
+        {1: 0.85, 2: 0.65, 3: 0.30, 5: 0.28, 8: 0.18},
+        {1: 0.75, 2: 0.70, 4: 0.45, 5: 0.35, 7: 0.30, 11: 0.22},
+        {1: 0.65, 2: 0.55, 3: 0.45, 6: 0.42, 8: 0.38, 11: 0.30, 14: 0.24},
+        {1: 0.55, 3: 0.55, 4: 0.50, 7: 0.48, 9: 0.42, 13: 0.36, 17: 0.28, 21: 0.20},
+        {1: 0.45, 2: 0.35, 5: 0.55, 6: 0.50, 9: 0.48, 12: 0.44, 16: 0.38, 19: 0.32, 24: 0.26, 29: 0.20},
+        {1: 0.35, 4: 0.45, 5: 0.55, 8: 0.52, 11: 0.50, 15: 0.45, 19: 0.40, 23: 0.36, 28: 0.30, 34: 0.24},
+        {1: 0.30, 2: 0.25, 6: 0.50, 8: 0.55, 11: 0.52, 14: 0.50, 19: 0.46, 24: 0.42, 31: 0.38, 38: 0.32, 46: 0.26},
+    ]
+    for i, amps in enumerate(mt):
+        ab = {1: (0.0, amps[1])}
+        for h, v in amps.items():
+            if h > 1:
+                ph = h * 2.399963  # golden-angle scatter, deterministic
+                ab[h] = (v * math.cos(ph), v * math.sin(ph))
+        fr[("METL", i)] = ab
+
+    # SPKT: spectral. A sine-phase formant (gaussian in h) sweeping up the
+    # harmonic series over a quiet 1/h underlay; fundamental recedes.
+    spkt_c = [1.0, 2.0, 3.5, 5.5, 8.5, 13.0, 19.0, 27.0]
+    spkt_f = [1.0, 0.85, 0.70, 0.58, 0.48, 0.40, 0.32, 0.26]
+    for i in range(WT_NFRAME):
+        c = spkt_c[i]
+        wdt = 1.1 + 0.16 * c
+        ab = {h: (0.0, 0.12 / h + math.exp(-(((h - c) / wdt) ** 2)))
+              for h in range(1, 49)}
+        ab[1] = (0.0, spkt_f[i] + 0.12)
+        fr[("SPKT", i)] = ab
     return fr
 
 

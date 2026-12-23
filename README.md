@@ -40,7 +40,7 @@ You can also install locally using tools/fm1_install.sh. Details on how exactly 
 NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Bootloader](https://github.com/jvitkauskas/m-bootloader) to ensure you can boot to reflash your device if you have any issues!
 
 - Install Argo: [web installer](https://echoe.github.io/argo_fm1/)
-- Edit (upload patches, edit FM6/LEAD/OPx4 patches ... this is not tested between versions, please let me know if you see issues): [web editor](https://echoe.github.io/argo_fm1/webapp/editor/)
+- Edit (upload and edit FM6/LEAD patches, upload/download other patches): [web editor](https://echoe.github.io/argo_fm1/webapp/editor/)
 - Build: [BUILDING.md](BUILDING.md)
 - Projects that this firmware uses:
 - - [Felucca](https://github.com/hugelton/Felucca) (Where it all began, this firmware would not exist at all without it. I literally make releases in sync with the Felucca versions ... when I can/care.)
@@ -48,7 +48,6 @@ NOTE: If you are worried about breaking your FM-1, I recommend installing [M-Boo
 - - [felucca-bsp](https://github.com/hugelton/felucca-bsp) (the FM-1 hardware layer, MPL-2.0; Felucca, and by extension Argo, builds on it from 1.7.0)
 - - [Mini-tone](https://github.com/eldontyrellcorp/Mini-Tone) (the SWARM, FM-TONE, and WAVETONE engines, the ELEK reverb and the ping-pong delay)
 - - [Jiant](https://github.com/juanjiant-bit/JIANT) (the DRUM-X engine)
-
 - - [Synth2](https://github.com/chab/oxo_synth2) (the code used to build the LEAD engine)
 
 ## Development and support
@@ -86,8 +85,6 @@ FM6 engine: msfa from Dexed by Google Inc. and Pascal Gauthier (Apache-2.0)
 WAVETONE, FMTONE, SWARM all come from Mini-Tone.
 
 The LEAD engine is AI-ported from Synth2, an AI-ified remake of Synth1, with additional assistance from multiple ports that people did after I asked Claude to start this work.
-
-The OP-X4 engine is ported from https://github.com/thomasgregorymarsden-code/Felucca-opx.
 
 M-VAVE and FM-1 are trademarks of their respective owners. Argo is not affiliated with or endorsed by them.
 
@@ -212,7 +209,7 @@ Synths from other firmwares are:
 From Mini-Tone:
 - SWARM - Stacked analog modeling engine
 - FM-TONE - 4-operator visual FM engine
-- WAVETONE - 2-oscillator wavetable VA synth
+- WAVETONE - 2-oscillator wavetable VA synth, with two new tables to choose from and make sounds from.
 
 From Jiant:
 - DRUM-X - Microtonic-modeled drum engine.
@@ -220,7 +217,7 @@ From Jiant:
 The unique synths in this firmware are:
 - LEAD - Iconic two-oscillator VA engine, with added sub, FM, and Sync
 - SH-DRUM - Simple two-oscillator drum engine with effects and drum-focused envelopes
-- OPX - four-operator FM, one operator to a knob. This is a modified version of the OPX engine with the hope of having it be more editable.
+- ADDCOMB - Simple additive synth with 2-combfilter-FM, and an analog-style filter.
 
 
 For the synths specific to this firmware I'm also going to break the full controls down.
@@ -245,17 +242,9 @@ SH-TONE controls/features in depth:
   - Drive/Click/Fold/Crush end of chain effects.
   - An ending LP/BP/HP filter.
 
-OPx controls/features in depth:
-  - 8 'standard' algorithms and then a user algorithm where you can pick exactly how much each operator feeds into each other operator.
-  - Different MODEs per operator: FM, FILTER FM, Wavefolding, Effect, Bypass, Mute.
-  - Within the modes, different wavetables: SINE, SINE12(lower res), SINE8(lower res), TRI, SAW, SAWHD(higher res), SQUARE, SQRHD, Additive Saw/Square/Triangle, 8 further additive waves, and sample+hold, white, pink, and blue noise.
-  - Effects: Peak and Shelf EQ, Phaser, Short Delay, Comb, Distortion, Drive, DEC, Waveshaper, punch
-  - Pitch, envelope, keytrack, and routing per operator
-  - 3 LFOs
-  - Unique filters: LPF 12, 24, MS-20, Polysix; HPF 12, 24, MS-20; BPF 6, 12
-  - 3 effect slots at the end with the previously-mentioned effects
-  - 12 'Virtual Patch' slots
-  - An 'OP GRID' page that lets you edit things per operator quickly
+AddComb controls/features in depth:
+  - Additive synth with 2 comb filters, then an analog filter behind that.
+  - Controls: Spectrum type (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN), inharmonics (1-16), tilt EQ, Comb Mix. Comb: Feedback (both filters), Tune (Filter 1 only), FM between Filters (-100 to +100%), Damping. And then an analog-style filter (from ANALOG) at the end.
 
 ## Other changes
 
@@ -272,7 +261,6 @@ You can still change it in the menu, but it's set to page between pages by defau
 We've removed the saved patterns from presets in order to have more space to add additional presets.
 
 Note: FM6 is limited to 32 patches.
-OP-X is limited to 16 patches.
 
 ### Different main effects
 
@@ -310,6 +298,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.9.1 - replacing op-x engine with addcomb (additive+comb) engine because op-x is just too heavy. adding two additional waves to WAVETONE. re-expanded slicer/DJFX length
 - 1.9.0 - Fixed tests.
 - 1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
 - 1.8.7 - OPX is added in place of the WHEEL synth. Projects and user presets saved with WHEEL load as OPX. To make room the slicer's per-track buffer (shared by STUT, the GRAIN and COMB inserts and the FX layer's loop) is half as long.

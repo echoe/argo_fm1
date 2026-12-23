@@ -9,13 +9,6 @@
  * and layer cells, graph annotations, document text; L (28 px) the one big readout of a screen. Where M cannot fit
  * (a card value with its unit wider than the card, a dialog question or a header message too long) it is set in S;
  * free text (names) is ellipsised at its size. */
-/* (OPX fork) Felucca's FLT and SHP routes (ENV / LFO DEST, the matrix's CUT and SHP) do nothing on an OPX track: their
- * cards DIM (eng_opx.c OPX_FELUCCA_MACROS) */
-#if FELUCCA_OPX
-static int opx_route_off(const track_t *t) { return !OPX_FELUCCA_MACROS && t->eng_req % NENGINES == ENGI_OPX; }
-#else
-static int opx_route_off(const track_t *t) { (void)t; return 0; }
-#endif
 static void draw_menu(void);
 static int name_on(void);                              /* NAME (ui_name.c) */
 static sset_t lock_held(void);                       /* parameter locks: the steps held on STEP (ui_input.c) */
@@ -1010,7 +1003,8 @@ static void draw_foot(void)
     {   /* row 2: engine icon + name, sound, page title at the right with its icon before it (MIXER, PHRASES, SONG,
          * AUTOMATION); icons: their ink on the names' capitals */
         uint32_t pi = ui.home ? ICON_NONE : page_icon(pg), ei = FELUCCA_ICONS ? engine_icon(ename) : ICON_NONE;
-        int32_t r = 232, tx, ex, need = text_w(&AF_S, pn), ew = text_w(&AF_S, ename);
+        const char *eshown = str_len(ename) > 6u ? eng_abbr(ename) : ename; /* footer cell: 7-char ADDCOMB does not fit */
+        int32_t r = 232, tx, ex, need = text_w(&AF_S, pn), ew = text_w(&AF_S, eshown);
         ex = 8 + (FELUCCA_ICONS ? 12 + 5 : 0) + (ew < 80 ? ew : 80);   /* (where the engine's name ends) */
         tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);
         if (!ui.home && pg->graph == GR_EVENTS && tx - 12 - (ex + 10) < need) {
@@ -1028,7 +1022,7 @@ static void draw_foot(void)
                                "footer icons on the names' line");
             x += cv_icon_in(x, 19 + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, ei, T_MID, T_BG) + 5;
         }
-        x = cv_text_fit(x, 19, &AF_S, ename, T_THEME, T_BG, 80);
+        x = cv_text_fit(x, 19, &AF_S, eshown, T_THEME, T_BG, 80);
         cv_free_text(x + 10, 19, &AF_S, pn, T_TEXT, T_BG, tx - 12 - (x + 10));
         if (pi != ICON_NONE) {
             GFX_HOOK_ALIGN(0, 19 + AF_S_CAP_Y, 0, 19 + AF_S_CAP_Y + AF_S_CAP_H, AL_V,
@@ -1267,7 +1261,7 @@ static void draw_columns(void)
         draw_column(0, "No.", val, u, VAL(0u), -1, ICON_NONE);
         {
             const char *en = ENGINES[TSEL->eng_req]->name;
-            draw_column(1, "ENG", str_len(en) > 7 ? eng_abbr(en) : en, "", VAL(1u), -1, engine_icon(en));   /* (WAVETONE: its 4-letter tag) */
+            draw_column(1, "ENG", str_len(en) > 6 ? eng_abbr(en) : en, "", VAL(1u), -1, engine_icon(en));   /* (WAVETONE: its 4-letter tag) */
         }
         draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
         draw_column(3, "LIST", list_name(list_mode()), "", VAL(3u), -1, ICON_X_FOLDER);
@@ -1312,18 +1306,6 @@ static void draw_columns(void)
         return;
     }
 #endif
-#if FELUCCA_OPX
-    if (xmat_on()) {                                     /* OPX's EDIT 1 on USER: ALG, ROW, COL, the amount (ui_fm6op.c) */
-        for (c = 0; c < 4u; c++) {
-            const char *lb, *u;
-            int32_t r;
-            uint32_t ic;
-            xmat_card(c, &lb, val, &u, &r, &ic);
-            draw_column(c, lb, val, u, VAL(c), r, ic);
-        }
-        return;
-    }
-#endif
     if (fop_page(cur_page()->graph)) {                   /* FM6: OP, then three of its bytes (ui_fm6op.c) */
         for (c = 0; c < 4u; c++) {
             const char *lb, *u;
@@ -1350,8 +1332,7 @@ static void draw_columns(void)
         card_span_by(span_names, N_MSRC, 0, MS_N - 1, 0);
         draw_column(1, "SRC", N_MSRC[clamp(s, 0, MS_N - 1)], "", s ? VAL(1u) : T_DIM, -1, mod_src_icon(s));
         card_span_by(span_mod_dst, t, 0, MD_N - 1, 0);
-        draw_column(2, "DST", mod_dst_name(t, d), "", d && !(opx_route_off(t) && (d == MD_CUT || d == MD_SHP)) ? VAL(2u) :
-                    T_DIM, -1, mod_dst_icon(t, d));   /* (OPX fork: CUT and SHP do nothing on OPX, DIM) */
+        draw_column(2, "DST", mod_dst_name(t, d), "", d ? VAL(2u) : T_DIM, -1, mod_dst_icon(t, d));
         param_format(&TP[id + 2u], a, val, &unit);
         card_span_of(&TP[id + 2u]);
         draw_column(3, "AMT", val, unit, a ? VAL(3u) : T_DIM, RATIO(&TP[id + 2u], a), mod_src_icon(MS_OFF));
@@ -1510,11 +1491,6 @@ static void draw_columns(void)
             continue;
         }
         if (vp == &TSEL->p[P_LRATE] && TSEL->p[P_LSYNC]) {   /* LFO 2 SYNC on: RATE does nothing, DIM (1.2) */
-            draw_column(c, d->label, val, unit, T_DIM, RATIO(d, *vp), param_icon(d, *vp));
-            continue;
-        }
-        if (opx_route_off(TSEL) &&                      /* OPX: Felucca's FLT and SHP routes do nothing, DIM */
-            (vp == &TSEL->p[P_ED_FLT] || vp == &TSEL->p[P_ED_SHP] || vp == &TSEL->p[P_LD_FLT] || vp == &TSEL->p[P_LD_SHP])) {
             draw_column(c, d->label, val, unit, T_DIM, RATIO(d, *vp), param_icon(d, *vp));
             continue;
         }

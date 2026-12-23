@@ -76,33 +76,39 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
     return (all - t5_nested_ticks) / FM1_TICKS_PER_US;
 }
 
-static void shed_voice(void)
+static voice_t *shed_pick(int drums)          /* drums: 1 = hits may go too */
 {
     uint32_t p, i;
     voice_t *best = 0;
     for (p = 0; p < NPART; p++)
         for (i = 0; i < NVOICE; i++) {
             voice_t *v = &trk[p].v[i];
-            if (v->active && !v->gate && v->stage != 4u && (!best || v->env < best->env))
+            if (v->active && !v->gate && v->stage != 4u && (drums || !ENGINES[trk[p].engine]->oneshot) &&
+                (!best || v->env < best->env))
                 best = v;
         }
-    if (best) {
-        voice_kill(best);
-        shed_count++;
-        return;
-    }
+    if (best)
+        return best;
     for (p = 0; p < NPART; p++) {
         const track_t *t = &trk[p];
         uint32_t mode = trk_vmode(t), low = mode == V_POLY ? lowest_held(t) : 0u;
         for (i = 0; i < NVOICE; i++) {
             voice_t *v = &trk[p].v[i];
-            if (v->active && v->gate && v->stage != 4u &&
+            if (v->active && v->gate && v->stage != 4u && (drums || !ENGINES[t->engine]->oneshot) &&
                 ((mode == V_POLY && i != low) || (mode != V_POLY && i > 0u))) {
                 if (!best || v->age < best->age)
                     best = v;
             }
         }
     }
+    return best;
+}
+
+static void shed_voice(void)
+{
+    voice_t *best = shed_pick(0);              /* a synth voice first, a drum hit only if there is none */
+    if (!best)
+        best = shed_pick(1);
     if (best) {
         voice_kill(best);
         shed_count++;

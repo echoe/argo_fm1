@@ -16,9 +16,7 @@ fm6_op_fb 26
 px_modal_block 111
 px_modal_run 192
 px_memb_block 106
-opx_render 2478
-opx_loop_sine 391
-opx_loop_wave 2869
+addcomb_render 369
 lead_render 1150
 dx_run 420
 dx_layer 105
@@ -30,8 +28,8 @@ px_string_excite 171
 px_string_run 264
 px_symp_run 252
 slicer_track 587
-fm1_alnk0_irq 24912
-fm1_timer5_irq 15054
+fm1_alnk0_irq 9114
+fm1_timer5_irq 14639
 click_render 30
 mod_begin 170
 mod_voice 30
