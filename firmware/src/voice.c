@@ -145,7 +145,7 @@ static uint32_t lowest_held(const track_t *t)           /* index of the lowest h
  * Returns its index, *pp its part; NVOICE = none */
 static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
 {
-    uint32_t p, i, best = NVOICE, cat = 8;
+    uint32_t p, i, best = NVOICE, cat = 4;
     for (p = 0; p < NPART; p++) {
         track_t *t = &trk[p];
         uint32_t mode = trk_vmode(t);
@@ -165,8 +165,6 @@ static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
                 c = 3;                                  /* held, not the bass */
             else
                 continue;
-            if (ENGINES[t->engine]->oneshot)
-                c += 4;                                 /* drum hits: only when nothing else is left */
             if (c < cat || (c == cat && v->age < (*pp)->v[best].age)) {
                 cat = c;
                 best = i;
