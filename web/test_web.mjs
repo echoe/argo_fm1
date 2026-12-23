@@ -55,7 +55,7 @@ async function editorMock() {
   inp.onmidimessage = (e) => link.receive(e.data);
   const rq = async (r, o) => link.request(r, o);
   const info = E.parse[E.CMD.INFO](await rq(E.req.info()));
-  ok(info.nengines === 18 && info.engines[7] === "-" && info.engines[14] === "SHDRUM" && info.engines[15] === "SWARM" && info.engines[16] === "FMTONE" && info.engines[17] === "WAVETONE" && info.engines[1] === "-" && info.engines[12] === "FM6" && info.engines[13] === "-"
+  ok(info.nengines === 18 && info.engines[7] === "ADDCOMB" && info.engines[14] === "SHDRUM" && info.engines[15] === "SWARM" && info.engines[16] === "FMTONE" && info.engines[17] === "WAVETONE" && info.engines[1] === "-" && info.engines[12] === "FM6" && info.engines[13] === "-"
  && info.engines[4] === "-" && info.engines[5] === "VOICE" && info.engines[6] === "TRIO" && info.engines[8] === "-" && info.engines[9] === "PHYS" && info.engines[10] === "DRUM" && info.engines[11] === "LEAD" && info.pcount === 114 && info.pe0 === 106,
     "editor: INFO");
   let descs = 0;
