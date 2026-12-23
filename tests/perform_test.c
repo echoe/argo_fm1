@@ -251,16 +251,17 @@ static int test_too_long(void)
     bad += check("REPEAT 1/8 at 72 BPM (417 ms, the loop holds 372): nothing happens, bit for bit",
                  same(0, 50000) && !busy_seen && !sl_lent && !(perf_avail() & PF_BIT(PF_R8)));
     run(120, 1, ev, 2, 50000);
-    bad += check(+"REPEAT 1/8 at 120 BPM (250 ms, the loop holds 372): repeats, bit for bit",
-                 same(0, 50000) && !busy_seen && !(perf_avail() & PF_BIT(PF_R8)));
+    bad += check("REPEAT 1/8 at 120 BPM (250 ms, the loop holds 372): it plays",
+                 !same(0, 40000) && (perf_avail() & PF_BIT(PF_R8)));
     run(180, 1, ev, 2, 50000);
     bad += check("REPEAT 1/8 at 180 BPM (167 ms): it plays", !same(0, 40000) && (perf_avail() & PF_BIT(PF_R8)));
-    song.g[G_BPM] = 162;
-    bad += check("  REPEAT 1/8 and REVERSE (1/8) fit from 162 BPM, 1/16 from 81",
+    song.g[G_BPM] = 81;
+    bad += check("  REPEAT 1/8 and REVERSE (1/8) fit from 81 BPM, 1/16 from 41",
                  (perf_avail() & PF_BIT(PF_R8) && perf_avail() & PF_BIT(PF_REV)) &&
-                 (song.g[G_BPM] = 161, !(perf_avail() & PF_BIT(PF_R8)) && !(perf_avail() & PF_BIT(PF_REV))) &&
-                 (song.g[G_BPM] = 81, perf_avail() & PF_BIT(PF_R16)) &&
-                 (song.g[G_BPM] = 80, !(perf_avail() & PF_BIT(PF_R16))));
+                 (song.g[G_BPM] = 80, !(perf_avail() & PF_BIT(PF_R8)) && !(perf_avail() & PF_BIT(PF_REV))) &&
+                 (song.g[G_BPM] = 41, perf_avail() & PF_BIT(PF_R16)) &&
+                 (song.g[G_BPM] = 40, !(perf_avail() & PF_BIT(PF_R16))));
+
     {   /* a REPEAT held while the tempo slows past its fit stops cleanly */
         uint32_t t;
         int32_t mx = 0;

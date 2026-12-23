@@ -1261,7 +1261,7 @@ static void draw_columns(void)
         draw_column(0, "No.", val, u, VAL(0u), -1, ICON_NONE);
         {
             const char *en = ENGINES[TSEL->eng_req]->name;
-            draw_column(1, "ENG", str_len(en) > 7 ? eng_abbr(en) : en, "", VAL(1u), -1, engine_icon(en));   /* (WAVETONE: its 4-letter tag) */
+            draw_column(1, "ENG", str_len(en) > 6 ? eng_abbr(en) : en, "", VAL(1u), -1, engine_icon(en));   /* (WAVETONE: its 4-letter tag) */
         }
         draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
         draw_column(3, "LIST", list_name(list_mode()), "", VAL(3u), -1, ICON_X_FOLDER);

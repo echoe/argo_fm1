@@ -561,6 +561,8 @@ const parse = {
     const r = new Reader(a);
     const o = { nslots: r.b(), slotKiB: r.b(), slots: [] };
     for (let i = 0; i < o.nslots; i++) o.slots.push({ zones: r.b(), name: r.s(), kib: r.b() });
+    for (const u of o.slots) u.capKiB = o.slotKiB;
+    return o;
   },
   [CMD.UP_LIST](a) {
     const r = new Reader(a);
