@@ -21,7 +21,7 @@
  * m->cutoff) and -> SHP all work as on PHASE.
  * Limits: comb delay clamps to ADDCOMB_LEN samples (~86 Hz period at
  * unison), so very low notes / CTUNE down clamp instead of tracking. */
-#define ADDCOMB_POLY 4             /* was 6: pays for the second wavetable bank below */
+#define ADDCOMB_POLY 4             /* for safety. 5 can be done but I want to avoid any clipping */
 #define ADDCOMB_LEN  256u             /* per comb, per voice; pow2 for & mask */
 #define ADDCOMB_MAXH 16
 #define ADDCOMB_DMIN (1u << 8)        /* shortest delay, Q8 samples */
@@ -48,6 +48,9 @@ typedef struct {
     uint32_t pkey;                    /* SPEC / NHARM / TILT wt[cur ^ 1] is for; 0 = idle */
     uint32_t built;                   /* 0..ADDCOMB_WT/2 built in wt[cur ^ 1] */
     uint32_t cur;                     /* sounding bank: 0 or 1 */
+    uint32_t gkey;                    /* cache key for gq[]; 0 = empty */
+    uint32_t hold;                    /* voice-renders to wait before building */
+    int16_t gq[ADDCOMB_MAXH + 1];     /* cached addcomb_gains() result for gkey */
 } addcomb_mem_t;
 ENG_MEM_FITS("ADDCOMB", sizeof(addcomb_mem_t));
 
@@ -164,6 +167,25 @@ static void addcomb_gains(int32_t *gq, int32_t spec, int32_t nh, int32_t tilt)
             gq[k] = (int32_t)(((int64_t)gq[k] * ADDCOMB_TRIM) / sum);
 }
 
+static void addcomb_gains_cached(addcomb_mem_t *am, int32_t *gq,
+                                 int32_t spec, int32_t nh, int32_t tilt)
+{
+    uint32_t key = (uint32_t)(nh << 16 | spec << 8 | (tilt + 64));
+    int32_t tmp[ADDCOMB_MAXH + 1];
+    int32_t k;
+
+    if (am->gkey != key) {
+        addcomb_gains(tmp, spec, nh, tilt);
+        am->gq[0] = 0;
+        for (k = 1; k <= ADDCOMB_MAXH; k++)
+            am->gq[k] = (int16_t)tmp[k];   /* |gain| <= ADDCOMB_TRIM */
+        am->gkey = key;
+    }
+    gq[0] = 0;
+    for (k = 1; k <= ADDCOMB_MAXH; k++)
+        gq[k] = am->gq[k];
+}
+
 /* points [from, to) of the first half cycle, and their mirror images */
 static void addcomb_build(int16_t *wt, const int32_t *gq, int32_t nh, uint32_t from, uint32_t to)
 {
@@ -227,25 +249,35 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
             /* new target, or knob moved again: (re)start its build (or cancel if back to live) */
             am->pkey = (key == am->key) ? 0 : key;
             am->built = 0;
+            am->hold = ADDCOMB_POLY;  /* don't build yet: knob may still be moving */
         } else if (am->pkey && am->built < ADDCOMB_WT / 2u) {
-            uint32_t to = am->built + ADDCOMB_CHUNK;
-            if (to > ADDCOMB_WT / 2u)
-                to = ADDCOMB_WT / 2u;
-            addcomb_gains(gq, spec, nh, tilt);
-            addcomb_build(am->wt[am->cur ^ 1u], gq, nh, am->built, to);
-            am->built = to;
-            if (am->built == ADDCOMB_WT / 2u) {
-                am->cur ^= 1u;
-                am->key = am->pkey;
-                am->pkey = 0;
-                am->built = 0;
+            if (am->hold) {
+                am->hold--;           /* wait for the knob to settle first */
+            } else {
+                uint32_t to = am->built + ADDCOMB_CHUNK;
+                if (to > ADDCOMB_WT / 2u)
+                    to = ADDCOMB_WT / 2u;
+                addcomb_gains_cached(am, gq, spec, nh, tilt);
+                addcomb_build(am->wt[am->cur ^ 1u], gq, nh, am->built, to);
+                am->built = to;
+                if (am->built == ADDCOMB_WT / 2u) {
+                    am->cur ^= 1u;
+                    am->key = am->pkey;
+                    am->pkey = 0;
+                    am->built = 0;
+                }
             }
         }
         if (am->key)
             wt = am->wt[am->cur];
     }
+
     if (!wt) {
-        addcomb_gains(gq, spec, nh, tilt);
+        if (nt)
+            addcomb_gains_cached((addcomb_mem_t *)ENG_MEM(t - trk),
+                                 gq, spec, nh, tilt);
+        else
+            addcomb_gains(gq, spec, nh, tilt);
         for (k = 1; k <= nh; k++)
             if (gq[k]) {
                 ka[na] = (uint32_t)k;
