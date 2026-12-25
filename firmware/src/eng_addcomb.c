@@ -21,8 +21,8 @@
  * m->cutoff) and -> SHP all work as on PHASE.
  * Limits: comb delay clamps to ADDCOMB_LEN samples (~86 Hz period at
  * unison), so very low notes / CTUNE down clamp instead of tracking. */
-#define ADDCOMB_POLY 3
-#define ADDCOMB_LEN  512u             /* per comb, per voice; pow2 for & mask */
+#define ADDCOMB_POLY 6
+#define ADDCOMB_LEN  256u             /* per comb, per voice; pow2 for & mask */
 #define ADDCOMB_MAXH 16
 #define ADDCOMB_DMIN (1u << 8)        /* shortest delay, Q8 samples */
 #define ADDCOMB_DMAX ((ADDCOMB_LEN - 2u) << 8)
@@ -36,7 +36,18 @@ typedef struct {
                                        * smoothed comb2 out, previous sample
                                        * (-> comb1 delay, CFM < 0) */
 } addcomb_note_t;
-ENG_MEM_FITS("ADDCOMB", sizeof(addcomb_note_t) * ADDCOMB_POLY);
+
+/* one cycle of the additive sum, shared by a part's voices: it changes only with SPEC, NHARM and TILT */
+#define ADDCOMB_WT    512u            /* points a cycle; pow2 */
+#define ADDCOMB_CHUNK 32u             /* points built per voice per block (a sine series: half is built,
+                                       * the other half mirrored), so a change costs no CPU spike */
+typedef struct {
+    addcomb_note_t note[ADDCOMB_POLY];
+    uint32_t key;                     /* SPEC / NHARM / TILT the table is for; 0 = none */
+    uint32_t built;                   /* 0..ADDCOMB_WT/2: ready when it gets there */
+    int16_t wt[ADDCOMB_WT + 1u];
+} addcomb_mem_t;
+ENG_MEM_FITS("ADDCOMB", sizeof(addcomb_mem_t));
 
 static const char *const N_ADD_SPEC[] = {"SAW", "SQR", "TRI", "SIN", "FLAT", "ODD", "EVN"};
 
@@ -62,7 +73,7 @@ static addcomb_note_t *addcomb_note_of(track_t *t, voice_t *v)
     if (t < &trk[0] || t >= &trk[NPART])
         return 0;
     i = (uint32_t)(v - t->v);
-    return i < ADDCOMB_POLY ? (addcomb_note_t *)ENG_MEM(t - trk) + i : 0;
+    return i < ADDCOMB_POLY ? &((addcomb_mem_t *)ENG_MEM(t - trk))->note[i] : 0;
 }
 
 static void addcomb_note_on(track_t *t, voice_t *v)
@@ -123,36 +134,10 @@ static inline int32_t addcomb_tap(const tsvf_t *c, int32_t k, int32_t in, int32_
 }
 #define ADDCOMB_K(res) (8192 - (res) * 7600 / 127) /* tsvf damping tap, Q12 */
 
-static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+/* partial gains for nh harmonics, L1-normalised to ADDCOMB_TRIM */
+static void addcomb_gains(int32_t *gq, int32_t spec, int32_t nh, int32_t tilt)
 {
-    const int16_t *p = t->p;
-    addcomb_note_t *nt = addcomb_note_of(t, v);
-    int32_t gq[ADDCOMB_MAXH + 1];
-    int32_t spec = clamp(p[P_E0], 0, 6);
-    int32_t nh   = clamp(p[P_E1], 1, ADDCOMB_MAXH);
-    int32_t tilt = clamp(p[P_E2], -64, 63);
-    int32_t wet  = clamp(p[P_E3], 0, 127) * 258;              /* CMIX -> Q15 */
-    int32_t fb   = clamp(p[P_E4], -64, 63) * 450;             /* CFB -> Q15, +-0.88 */
-    int32_t cfm  = clamp(p[P_E6], -64, 63);
-    int32_t damp = clamp(p[P_E7], 0, 127) * 226;              /* DAMP -> 0..28702 */
-    int32_t cut  = (p[P_FM1_SUS] << 8) + m->cutoff + ((p[P_FM1_ATK] * (v->pitch16 - 60 * 16)) >> 4);
-    int32_t res  = clamp(p[P_FM1_REL], 0, 127);
-    uint32_t ft  = (uint32_t)p[P_FTYPE];
-    int32_t fk   = ft ? ADDCOMB_K(res) : 0;
     int32_t k, sum = 0;
-    uint32_t d1, d2, ph, i;
-    int32_t kx12 = 0, kx21 = 0;                               /* cross-FM coefficients */
-    tsvf_t flt;
-    int32_t ic1 = v->s[0], ic2 = v->s[1];
-
-    if (ft > 2u)
-        ft = 0;
-    {   /* anti-alias: no partial at/above Nyquist */
-        uint32_t kmax = m->inc ? 0x80000000u / m->inc : ADDCOMB_MAXH;
-        if (nh > (int32_t)kmax)
-            nh = kmax < 1 ? 1 : (int32_t)kmax;
-    }
-
     for (k = 1; k <= ADDCOMB_MAXH; k++) {
         int32_t base, tg;
         gq[k] = 0;
@@ -175,6 +160,81 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     if (sum > 0)
         for (k = 1; k <= ADDCOMB_MAXH; k++)
             gq[k] = (int32_t)(((int64_t)gq[k] * ADDCOMB_TRIM) / sum);
+}
+
+/* points [from, to) of the first half cycle, and their mirror images */
+static void addcomb_build(int16_t *wt, const int32_t *gq, int32_t nh, uint32_t from, uint32_t to)
+{
+    uint32_t j;
+    int32_t k;
+    for (j = from; j < to; j++) {
+        int32_t x = 0;
+        for (k = 1; k <= nh; k++)
+            x += (SINE[(j * (uint32_t)k * (1024u / ADDCOMB_WT)) & 1023u] * gq[k]) >> 15;
+        wt[j] = (int16_t)x;
+        wt[ADDCOMB_WT - j] = (int16_t)-x;
+    }
+    if (to == ADDCOMB_WT / 2u)
+        wt[to] = 0;                    /* sin(k*pi) */
+}
+
+static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    const int16_t *p = t->p;
+    addcomb_note_t *nt = addcomb_note_of(t, v);
+    int32_t gq[ADDCOMB_MAXH + 1];
+    int32_t spec = clamp(p[P_E0], 0, 6);
+    int32_t nh   = clamp(p[P_E1], 1, ADDCOMB_MAXH);
+    int32_t tilt = clamp(p[P_E2], -64, 63);
+    int32_t wet  = clamp(p[P_E3], 0, 127) * 258;              /* CMIX -> Q15 */
+    int32_t fb   = clamp(p[P_E4], -64, 63) * 450;             /* CFB -> Q15, +-0.88 */
+    int32_t cfm  = clamp(p[P_E6], -64, 63);
+    int32_t damp = clamp(p[P_E7], 0, 127) * 226;              /* DAMP -> 0..28702 */
+    int32_t cut  = (p[P_FM1_SUS] << 8) + m->cutoff + ((p[P_FM1_ATK] * (v->pitch16 - 60 * 16)) >> 4);
+    int32_t res  = clamp(p[P_FM1_REL], 0, 127);
+    uint32_t ft  = (uint32_t)p[P_FTYPE];
+    int32_t fk   = ft ? ADDCOMB_K(res) : 0;
+    int32_t k, na = 0, nh_set = nh;
+    int32_t ga[ADDCOMB_MAXH];                                 /* direct path: the partials that sound */
+    uint32_t ka[ADDCOMB_MAXH];
+    const int16_t *wt = 0;
+    uint32_t d1, d2, ph, i;
+    int32_t kx12 = 0, kx21 = 0;                               /* cross-FM coefficients */
+    tsvf_t flt;
+    int32_t ic1 = v->s[0], ic2 = v->s[1];
+
+    if (ft > 2u)
+        ft = 0;
+    {   /* anti-alias: no partial at/above Nyquist */
+        uint32_t kmax = m->inc ? 0x80000000u / m->inc : ADDCOMB_MAXH;
+        if (nh > (int32_t)kmax)
+            nh = kmax < 1 ? 1 : (int32_t)kmax;
+    }
+
+    /* the table holds NHARM partials; a note so high that some are cut (above ~1.4 kHz) sums directly,
+     * as does any note while the table is being (re)built */
+    if (nt && nh == nh_set) {
+        addcomb_mem_t *am = (addcomb_mem_t *)ENG_MEM(t - trk);
+        uint32_t key = (uint32_t)(nh << 16 | spec << 8 | (tilt + 64));
+        if (am->key != key) {
+            am->key = key;            /* (a knob still moving: nothing is built yet) */
+            am->built = 0;
+        } else if (am->built < ADDCOMB_WT / 2u) {
+            addcomb_gains(gq, spec, nh, tilt);
+            addcomb_build(am->wt, gq, nh, am->built, am->built + ADDCOMB_CHUNK);
+            am->built += ADDCOMB_CHUNK;
+        }
+        if (am->built == ADDCOMB_WT / 2u)
+            wt = am->wt;
+    }
+    if (!wt) {
+        addcomb_gains(gq, spec, nh, tilt);
+        for (k = 1; k <= nh; k++)
+            if (gq[k]) {
+                ka[na] = (uint32_t)k;
+                ga[na++] = gq[k];
+            }
+    }
 
     d1 = addcomb_period(m, clamp(p[P_E5], -12, 12) * 16);     /* CTUNE: comb 1 only */
     d2 = addcomb_period(m, 192);                              /* comb 2: note + octave */
@@ -188,9 +248,12 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     ph = v->ph[0];
     for (i = 0; i < n; i++) {
         int32_t x = 0, s;
-        for (k = 1; k <= nh; k++)
-            if (gq[k])
-                x += (sine_i(ph * (uint32_t)k) * gq[k]) >> 15;
+        if (wt) {
+            uint32_t j = ph >> 23;                            /* 9 bits: ADDCOMB_WT */
+            x = wt[j] + (((wt[j + 1u] - wt[j]) * (int32_t)((ph >> 8) & 0x7FFFu)) >> 15);
+        } else
+            for (k = 0; k < na; k++)
+                x += (sine_i(ph * ka[k]) * ga[k]) >> 15;
         ph += m->inc;
         if (wet) {
             int32_t cy1, cy;
@@ -260,6 +323,6 @@ static const engine_t ENG_ADDCOMB = {
     .knob = {P_E2, P_E4, P_E3, P_REL}, /* TILT CFB CMIX REL (swap P_E6 in for CFM if you prefer it on HOME) */
     .keep = 0x03, /* the filter state in v->s[0..1] */
     .poly = ADDCOMB_POLY,
-    .mem = sizeof(addcomb_note_t) * ADDCOMB_POLY,
+    .mem = sizeof(addcomb_mem_t),
 };
 
