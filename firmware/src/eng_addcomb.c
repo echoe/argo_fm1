@@ -21,7 +21,7 @@
  * m->cutoff) and -> SHP all work as on PHASE.
  * Limits: comb delay clamps to ADDCOMB_LEN samples (~86 Hz period at
  * unison), so very low notes / CTUNE down clamp instead of tracking. */
-#define ADDCOMB_POLY 5             /* was 6: pays for the second wavetable bank below */
+#define ADDCOMB_POLY 4             /* was 6: pays for the second wavetable bank below */
 #define ADDCOMB_LEN  256u             /* per comb, per voice; pow2 for & mask */
 #define ADDCOMB_MAXH 16
 #define ADDCOMB_DMIN (1u << 8)        /* shortest delay, Q8 samples */
@@ -190,6 +190,8 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     int32_t tilt = clamp(p[P_E2], -64, 63);
     int32_t wet  = clamp(p[P_E3], 0, 127) * 258;              /* CMIX -> Q15 */
     int32_t fb   = clamp(p[P_E4], -64, 63) * 450;             /* CFB -> Q15, +-0.88 */
+    int32_t fb2  = fb * 7 / 8;                                /* comb 2 feedback (was inline) */
+    int32_t wcomp = 32768;                                    /* wet makeup, Q15 (below) */
     int32_t cfm  = clamp(p[P_E6], -64, 63);
     int32_t damp = clamp(p[P_E7], 0, 127) * 226;              /* DAMP -> 0..28702 */
     int32_t cut  = (p[P_FM1_SUS] << 8) + m->cutoff + ((p[P_FM1_ATK] * (v->pitch16 - 60 * 16)) >> 4);
@@ -260,6 +262,15 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     else if (cfm < 0)                                         /* comb2 -> comb1, half depth */
         kx21 = (int32_t)(((uint32_t)d1 * (uint32_t)(-cfm)) >> 15);
     tsvf_coef(&flt, cut, res);
+    if (fb > 0) {
+        /* cy<<2 assumes fb = 0. At a resonance the combs already gain
+         * 1/((1-fb1)(1-fb2)), so scale the makeup down by exactly that:
+         * wet stays at unity at resonance instead of getting louder
+         * as CFB rises. No-op for fb <= 0. */
+        wcomp = (int32_t)(((int64_t)(32768 - fb) * (32768 - fb2)) >> 15);
+        if (wcomp > 32768)
+            wcomp = 32768;
+    }
     ph = v->ph[0];
     for (i = 0; i < n; i++) {
         int32_t x = 0, s;
@@ -279,9 +290,9 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
             nt->xm0 += (cy1 - nt->xm0) >> 2;                  /* smoothed comb1 out */
             if (kx12)
                 dd2 = addcomb_xdelay(d2, kx12, nt->xm0);
-            cy = addcomb_stage(nt->dl1, &nt->w1, &nt->ds1, cy1, dd2, fb * 7 / 8, damp);
+            cy = addcomb_stage(nt->dl1, &nt->w1, &nt->ds1, cy1, dd2, fb2, damp);
             nt->xm1 += (cy - nt->xm1) >> 2;
-            s = x + (((clamp(cy << 2, -32767, 32767) - x) * wet) >> 15);
+            s = x + (((clamp((cy * wcomp) >> 13, -32767, 32767) - x) * wet) >> 15);
         } else
             s = x;
         /* analog filter + soft knee (input >>1, *2 back, as ANALOG) */
