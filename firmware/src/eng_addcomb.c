@@ -21,7 +21,7 @@
  * m->cutoff) and -> SHP all work as on PHASE.
  * Limits: comb delay clamps to ADDCOMB_LEN samples (~86 Hz period at
  * unison), so very low notes / CTUNE down clamp instead of tracking. */
-#define ADDCOMB_POLY 6
+#define ADDCOMB_POLY 5             /* was 6: pays for the second wavetable bank below */
 #define ADDCOMB_LEN  256u             /* per comb, per voice; pow2 for & mask */
 #define ADDCOMB_MAXH 16
 #define ADDCOMB_DMIN (1u << 8)        /* shortest delay, Q8 samples */
@@ -43,9 +43,11 @@ typedef struct {
                                        * the other half mirrored), so a change costs no CPU spike */
 typedef struct {
     addcomb_note_t note[ADDCOMB_POLY];
-    uint32_t key;                     /* SPEC / NHARM / TILT the table is for; 0 = none */
-    uint32_t built;                   /* 0..ADDCOMB_WT/2: ready when it gets there */
-    int16_t wt[ADDCOMB_WT + 1u];
+    int16_t wt[2][ADDCOMB_WT + 1u];   /* wt[cur]: sounding; wt[cur ^ 1]: being built */
+    uint32_t key;                     /* SPEC / NHARM / TILT wt[cur] is for; 0 = none yet */
+    uint32_t pkey;                    /* SPEC / NHARM / TILT wt[cur ^ 1] is for; 0 = idle */
+    uint32_t built;                   /* 0..ADDCOMB_WT/2 built in wt[cur ^ 1] */
+    uint32_t cur;                     /* sounding bank: 0 or 1 */
 } addcomb_mem_t;
 ENG_MEM_FITS("ADDCOMB", sizeof(addcomb_mem_t));
 
@@ -211,21 +213,34 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
             nh = kmax < 1 ? 1 : (int32_t)kmax;
     }
 
-    /* the table holds NHARM partials; a note so high that some are cut (above ~1.4 kHz) sums directly,
-     * as does any note while the table is being (re)built */
+    /* the table holds NHARM partials; a note so high that some are cut (above ~1.4 kHz) sums directly.
+     * Otherwise play the finished bank and build its replacement in the other bank: a knob still
+     * moving restarts the build, but never invalidates the bank that is sounding, so a TILT,
+     * SPEC or NHARM change costs no direct-synthesis fallback. Banks swap only at a voice
+     * boundary, when the new one is complete. */
     if (nt && nh == nh_set) {
         addcomb_mem_t *am = (addcomb_mem_t *)ENG_MEM(t - trk);
         uint32_t key = (uint32_t)(nh << 16 | spec << 8 | (tilt + 64));
-        if (am->key != key) {
-            am->key = key;            /* (a knob still moving: nothing is built yet) */
+        if (key != am->pkey) {
+            /* new target, or knob moved again: (re)start its build (or cancel if back to live) */
+            am->pkey = (key == am->key) ? 0 : key;
             am->built = 0;
-        } else if (am->built < ADDCOMB_WT / 2u) {
+        } else if (am->pkey && am->built < ADDCOMB_WT / 2u) {
+            uint32_t to = am->built + ADDCOMB_CHUNK;
+            if (to > ADDCOMB_WT / 2u)
+                to = ADDCOMB_WT / 2u;
             addcomb_gains(gq, spec, nh, tilt);
-            addcomb_build(am->wt, gq, nh, am->built, am->built + ADDCOMB_CHUNK);
-            am->built += ADDCOMB_CHUNK;
+            addcomb_build(am->wt[am->cur ^ 1u], gq, nh, am->built, to);
+            am->built = to;
+            if (am->built == ADDCOMB_WT / 2u) {
+                am->cur ^= 1u;
+                am->key = am->pkey;
+                am->pkey = 0;
+                am->built = 0;
+            }
         }
-        if (am->built == ADDCOMB_WT / 2u)
-            wt = am->wt;
+        if (am->key)
+            wt = am->wt[am->cur];
     }
     if (!wt) {
         addcomb_gains(gq, spec, nh, tilt);
