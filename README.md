@@ -298,6 +298,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.9.2 - increase speed of addcomb engine
 - 1.9.1 - replacing op-x engine with addcomb (additive+comb) engine because op-x is just too heavy. adding two additional waves to WAVETONE. re-expanded slicer/DJFX length
 - 1.9.0 - Fixed tests.
 - 1.8.8 - Generative arpeggiator styles, more options there. Added the ELEK reverb and stereo ping-pong delay from MINI-TONE. The sequence memory's % moved from beside the battery to the left of the display. Added OTT insert effect. To make room in the pool, PHYS has two voices (was three), OPX five (was six), and the delay line for SHORT DELAY and COMB is smaller (13.6 ms at the full rate, was 16.5).
