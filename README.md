@@ -220,31 +220,49 @@ The unique synths in this firmware are:
 - ADDCOMB - Simple additive synth with 2-combfilter-FM, and an analog-style filter.
 
 
-For the synths specific to this firmware I'm also going to break the full controls down.
+For the synth tweaks specific to this firmware we'll break the full controls down.
 
-LEAD controls/features in depth:
+### WAVETONE changes:
+  - Two new wavetables, METL (metallic) and SPKT (spectral). That's it - I wanted to be able to more easily make some weird sounds with the wavetable synth here.
+
+### LEAD controls/features in depth:
   - Two oscillators. The first one has Sine, Saw, Pulse, and Triangle; the second one drops Sine and adds Noise. Adjust pitch and detune as well.
   - Mix amount (from osc1 to osc2), Modulation (sync, ring, or both), and filter saturation.
-  - FM amount (OSC 2 to OSC 1 phase modulation), SUB (the sub oscillator, an octave below OSC 1) and SUBW (its shape: Sine, Tri, Saw, Square), Keytrack (OSC 2 key tracking).
+  - FM amount (OSC 2 to OSC 1 phase modulation), SUB (the sub oscillator, an octave below OSC 1) and SUBW (its shape: Sine, Tri, Saw, Square), then Keytracking (OSC 2 key tracking specifically).
   - Filter: Types - Lowpass 12 and 24DB, Highpass 12DB, Bandpass 12DB, Lowpass Diode), Cutoff, Resonance, Key tracking.
   - Mod Envelope: Amount (-64..+63; 0 is off), Mod attack, Mod decay, Mod Destination (the envelope moves Oscillator 2's pitch by up to 60 semitones, the FM depth or the pulse width).
-  - Pulse width is Synth1's: the ENV section's second page, SHP, is the static width (+63 is square, 0 is Synth1's default 25%, -64 the narrowest). The LFO's SHP and the mod envelope's PW destination move it from there by a share of the room left on that side, as Synth1's. (This changed: before, SHP was an envelope amount around a square wave.)
-  - FLT MIX page: Saturation (SAT) and the filter envelope's Amount (FAMT, -64..+63; 0 is off, +-64 sweeps the whole range, as Synth1's). FLT ENV page: its own ADSR for the cutoff (Attack, Decay, Sustain, Release). It is added to the track's ENV -> FLT (the amp ADSR's), so set that to 0 to hear it alone.
-  - The mod envelope's FM destination follows the decay in dB and moves FM by a share of the room left, as Synth1's.
-  - Synth1 patches: in the web editor's LEAD tab, "Import .sy1" reads one or several Synth1 patches and "Send to LEAD" converts the selected one onto the track. Oscillators, filter, envelopes, mod envelope, LFO 1, unison and glide are converted; each field shows how sure the mapping is, and what has no LEAD equivalent (arpeggiator, EQ, effect, OSC 1 detune copies, key shift...) is listed. The mapping was measured against Synth1's engine (fm1-sy1's `s1render`): `tools/sy1_ab.py` renders 49 test patches through both and compares level over time and spectrum, `tools/sy1_calibrate.py` finds the best LEAD value for a Synth1 one (see the tools' headers; `tests/sy1_render.c` is the LEAD side).
+  - Pulse width models Synth1. SHP controls the static width (+63 is square, 0 is Synth1's default 25%, -64 the narrowest).
+  - FLT MIX page: Saturation (SAT) and the filter envelope's Amount (FAMT, -64..+63; 0 is off, +-64 sweeps the whole range).
+  - FLT ENV page: its own ADSR for the cutoff (Attack, Decay, Sustain, Release). It is added to the track's ENV -> FLT (the amp ADSR's).
+  - The mod envelope's FM destination follows the decay in dB and moves FM in proportion to the room left.
+  - Patch conversion: in the web editor's LEAD tab, "Import .sy1" reads one or several Synth1 patches and "Send to LEAD" converts the selected one onto the track. Oscillators, filter, envelopes, mod envelope, LFO 1, unison and glide are converted. What has no LEAD equivalent (arpeggiator, EQ, effect, OSC 1 detune copies, key shift...) is listed. The mapping was measured against Synth1's engine (fm1-sy1's `s1render`): `tools/sy1_ab.py` renders 49 test patches through both and compares level over time and spectrum, `tools/sy1_calibrate.py` finds the best LEAD value for a Synth1 one (see the tools' headers; `tests/sy1_render.c` is the LEAD side).
 
 
-SH-TONE controls/features in depth:
+### SH-TONE controls/features in depth:
   - Two oscillators that can be either SIN, TRI, SAW, SQR, or NOISE.
   - You can either MIX, FM, RING, or SYNC the two oscillators at a DEPTH AMT.
   - Sweep pitch and time, and change the coarse pitch of each oscillator (TUN A, TUN B), making it easier to get a simple drum fast.
   - Individual AD envelope and level per operator.
-  - Drive/Click/Fold/Crush end of chain effects.
+  - Drive/Click/Fold/Crush end of chain effects. Again, this is to make quick drum sounds!
   - An ending LP/BP/HP filter.
 
-AddComb controls/features in depth:
-  - Additive synth with 2 comb filters, then an analog filter behind that.
-  - Controls: Spectrum type (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN), inharmonics (1-16), tilt EQ, Comb Mix. Comb: Feedback (both filters), Tune (Filter 1 only), FM between Filters (-100 to +100%), Damping. And then an analog-style filter (from ANALOG) at the end.
+### AddComb controls/features in depth:
+  Additive synth that feeds into 2 comb filters, with an analog filter behind that.
+  Controls: 
+  - Spectrum type (SAW/SQU/TRI/SIN/FLAT/ODD/EVEN),
+  - Harmonics (1-16) sets how many harmonic lines,
+  - tilt EQ making the tone darker (-) or brighter (+),
+  - Comb Mix, blending between the pure additive sound and the comb filters.
+  - Comb:
+  - Feedback (both filters). Come 2 gets 7/8 of the feedback comb 1 does, for Reasons.
+  - Tune (Filter 1 only), which tunes or detunes comb 1. Comb 2 always sits an octave above the note, again for Reasons.
+  - FM between Filters (-100 to +100%) lets one comb modulate the other comb's delay time; positive is comb 1 > comb 2, negative is the reverse.
+  - Damping removes highs within the feedback loop.
+  - And then an analog-style filter (from ANALOG) at the end.
+
+  Catches/uniqueness: The comb filters only have 256 bits of entropy so the comb filter only goes down to around 176hz. This is purely so the engine can be faster and fit in the available RAM.
+  For speed, the harmonics are summed into a wavetable shared by the track's voices. When you change one of the three harmonic controls, the old table keeps playing while the new one is built, then they swap. 
+  Also very high notes, where some harmonics would alias, are summed directly.
 
 ## Other changes
 
