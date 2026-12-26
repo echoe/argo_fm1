@@ -238,8 +238,8 @@ For the synth tweaks specific to this firmware we'll break the full controls dow
   - Patch conversion: in the web editor's LEAD tab, "Import .sy1" reads one or several Synth1 patches and "Send to LEAD" converts the selected one onto the track. Oscillators, filter, envelopes, mod envelope, LFO 1, unison and glide are converted. What has no LEAD equivalent (arpeggiator, EQ, effect, OSC 1 detune copies, key shift...) is listed. The mapping was measured against Synth1's engine (fm1-sy1's `s1render`): `tools/sy1_ab.py` renders 49 test patches through both and compares level over time and spectrum, `tools/sy1_calibrate.py` finds the best LEAD value for a Synth1 one (see the tools' headers; `tests/sy1_render.c` is the LEAD side).
 
 
-### SH-TONE controls/features in depth:
-  - Two oscillators that can be either SIN, TRI, SAW, SQR, or NOISE.
+### SH-DRUM controls/features in depth:
+  - Two oscillators that can be either SIN, TRI, SAW, SQR, or various NOISE flavors - WHITE, PINK, BROWN, BLUE - and three new waves: METAL, STEP, and DUST.
   - You can either MIX, FM, RING, or SYNC the two oscillators at a DEPTH AMT.
   - Sweep pitch and time, and change the coarse pitch of each oscillator (TUN A, TUN B), making it easier to get a simple drum fast.
   - Individual AD envelope and level per operator.

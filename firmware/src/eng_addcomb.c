@@ -19,7 +19,7 @@
  *
  * Standard host ADSR (ownenv=0): presets, ENV/LFO -> FLT (into CUT via
  * m->cutoff) and -> SHP all work as on PHASE.
- * Limits: comb delay clamps to ADDCOMB_LEN samples (~86 Hz period at
+ * Limits: comb delay clamps to ADDCOMB_LEN samples (~174 Hz period at
  * unison), so very low notes / CTUNE down clamp instead of tracking. */
 #define ADDCOMB_POLY 4             /* for safety. 5 can be done but I want to avoid any clipping */
 #define ADDCOMB_LEN  256u             /* per comb, per voice; pow2 for & mask */
@@ -50,6 +50,9 @@ typedef struct {
     uint32_t cur;                     /* sounding bank: 0 or 1 */
     uint32_t gkey;                    /* cache key for gq[]; 0 = empty */
     uint32_t hold;                    /* voice-renders to wait before building */
+    int16_t end[2][ADDCOMB_WT + 1u];  /* SHP targets: [0] TILT -64, [1] TILT 63 */
+    uint32_t ekey;                    /* SPEC / NHARM end[] is for; 0 = none */
+    uint32_t ebuilt;                  /* 0..ADDCOMB_WT: both halves of end[] built when it gets there */
     int16_t gq[ADDCOMB_MAXH + 1];     /* cached addcomb_gains() result for gkey */
 } addcomb_mem_t;
 ENG_MEM_FITS("ADDCOMB", sizeof(addcomb_mem_t));
@@ -155,7 +158,7 @@ static void addcomb_gains(int32_t *gq, int32_t spec, int32_t nh, int32_t tilt)
                                                   :  256 / (k * k)) : 0; break;
         case 3:  base = (k == 1) ? 256 : 0; break;                           /* SIN */
         case 4:  base = 256; break;                                          /* FLAT */
-        case 5:  base = (k & 1) ? 256 / k : 0; break;                        /* ODD */
+        case 5:  base = (k & 1) ? 256 : 0; break;                            /* ODD: all equal */
         case 6:  base = !(k & 1) ? 256 / k : 0; break;                       /* EVN */
         default: base = 256 / k; break;                                      /* SAW */
         }
@@ -228,6 +231,10 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     int32_t kx12 = 0, kx21 = 0;                               /* cross-FM coefficients */
     tsvf_t flt;
     int32_t ic1 = v->s[0], ic2 = v->s[1];
+    int32_t mod  = (p[P_LD_SHP] || p[P_ED_SHP]) ? m->shape - (64 << 8) : 0;  /* LFO / ENV -> SHP */
+    int32_t mix  = clamp((mod < 0 ? -mod : mod) * 2, 0, 32767);              /* toward that end, Q15 */
+    int32_t side = mod > 0;
+    const int16_t *wte = 0;
 
     if (ft > 2u)
         ft = 0;
@@ -270,7 +277,26 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
         }
         if (am->key)
             wt = am->wt[am->cur];
+
+        if (p[P_LD_SHP] || p[P_ED_SHP]) {
+            uint32_t ek = (uint32_t)(nh << 16 | (spec + 1) << 8);
+            if (am->ekey != ek) {
+                am->ekey = ek;
+                am->ebuilt = 0;
+            }
+            if (am->ebuilt < ADDCOMB_WT && !am->pkey) {       /* one build a block at most */
+                uint32_t e = am->ebuilt / (ADDCOMB_WT / 2u), from = am->ebuilt % (ADDCOMB_WT / 2u);
+                addcomb_gains(gq, spec, nh, e ? 63 : -64);
+                addcomb_build(am->end[e], gq, nh, from, from + ADDCOMB_CHUNK);
+                am->ebuilt += ADDCOMB_CHUNK;
+            }
+            if (wt && mix && am->ebuilt == ADDCOMB_WT)
+                wte = am->end[side];
+        }
     }
+
+    if (!wt)                                                  /* direct: SHP moves TILT itself */
+        tilt += (((side ? 63 : -64) - tilt) * mix) >> 15;
 
     if (!wt) {
         if (nt)
@@ -308,7 +334,12 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
         int32_t x = 0, s;
         if (wt) {
             uint32_t j = ph >> 23;                            /* 9 bits: ADDCOMB_WT */
-            x = wt[j] + (((wt[j + 1u] - wt[j]) * (int32_t)((ph >> 8) & 0x7FFFu)) >> 15);
+            int32_t fr = (int32_t)((ph >> 8) & 0x7FFFu);
+            x = wt[j] + (((wt[j + 1u] - wt[j]) * fr) >> 15);
+            if (wte) {
+                int32_t y = wte[j] + (((wte[j + 1u] - wte[j]) * fr) >> 15);
+                x += ((y - x) * mix) >> 15;
+            }
         } else
             for (k = 0; k < na; k++)
                 x += (sine_i(ph * ka[k]) * ga[k]) >> 15;
