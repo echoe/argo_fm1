@@ -264,6 +264,14 @@ For the synth tweaks specific to this firmware we'll break the full controls dow
   For speed, the harmonics are summed into a wavetable shared by the track's voices. When you change one of the three harmonic controls, the old table keeps playing while the new one is built, then they swap. 
   Also very high notes, where some harmonics would alias, are summed directly.
 
+### PULSAR, TERRAIN and BYTE
+
+Three small engines (`firmware/src/eng_extra.c`, engines 18 to 20). They keep no engine memory, so they use none of the RAM pool. They're past the EDIT layer's 14 keys: pick them with the ENG knob, PRESETS or the web editor. LFO/ENV > SHP moves PULSAR's FORM, TERRAIN's ZOOM and BYTE's A; LFO/ENV > FLT moves TONE.
+
+- PULSAR: one short burst of a formant wave per note period. FORM, cycles per burst, wave, window, random MASK, on:off BRST patterns, and ALT (every other pulse at a higher formant).
+- TERRAIN: a point orbits a surface and the height is the sound. MAP, ZOOM, orbit RATIO and SIZE, centre X/Y, DRFT.
+- BYTE: in-tune bytebeat. Formula (ALGO), its numbers A and B, EVOL (how fast it changes), BITS, BODY (blend to sine), SUB.
+
 ## Other changes
 
 ### Argo theme

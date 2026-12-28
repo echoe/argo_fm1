@@ -235,6 +235,9 @@ static const uint8_t MIDI_CC_ENG[NENGINES] = {
 #if FELUCCA_WAVETONE
     0x26,                                             /* WAVETONE PD1 (CC74), PD2 (CC71) */
 #endif
+#if FELUCCA_EXTRA
+    0x81, 0x82, 0x72,                                 /* PULSAR TONE FORM, TERRAIN TONE ZOOM, BYTE TONE A */
+#endif
 #if FELUCCA_ADPCM
     0x00,                                             /* ADPCM - (no filter) */
 #endif

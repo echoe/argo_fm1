@@ -1508,7 +1508,10 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
                                              165,   /* FMTONE (see SWARM's) */
 #endif
 #if FELUCCA_WAVETONE
-                                             178    /* WAVETONE (host ns per voice, tests/wavetone_test.c: ANALOG 9.9, FMTONE 11.2, WAVETONE 14.5; the same fit) */
+                                             178,   /* WAVETONE (host ns per voice, tests/wavetone_test.c: ANALOG 9.9, FMTONE 11.2, WAVETONE 14.5; the same fit) */
+#endif
+#if FELUCCA_EXTRA
+                                             140, 190, 185,   /* PULSAR, TERRAIN, BYTE (host estimate, tests/extra_test.c) */
 #endif
 };   /* (slot 7, OPX: 333, four operators, per-operator envelopes and an effect chain: tests/opx_test.c, 1.84 x FM6 on the host; the same fit) */
 

@@ -92,11 +92,17 @@ static uint8_t c1_core[NPART];
 #if FELUCCA_WAVETONE && !FELUCCA_FMTONE
 #error "FELUCCA_WAVETONE is engine 17 and needs the FMTONE engine (16): build with FELUCCA_FMTONE=1, or FELUCCA_WAVETONE=0"
 #endif
+#ifndef FELUCCA_EXTRA
+#define FELUCCA_EXTRA FELUCCA_WAVETONE  /* PULSAR (18), TERRAIN (19), BYTE (20): eng_extra.c; they need WAVETONE (17) */
+#endif
+#if FELUCCA_EXTRA && !FELUCCA_WAVETONE
+#error "FELUCCA_EXTRA is engines 18..20 and needs the WAVETONE engine (17)"
+#endif
 #ifndef FELUCCA_ADDCOMB
 #define FELUCCA_ADDCOMB 1 /* the ADDCOMB engine (eng_addcomb.c), engine 7: additive synth through two
                                  * pitch-tracked comb filters; FELUCCA_ADDCOMB=0 builds without it (slot 7 retired) */
 #endif
-#define NENGINES (14 + FELUCCA_SHDRUM + FELUCCA_SWARM + FELUCCA_FMTONE + FELUCCA_WAVETONE)   /* 0..13 always (a retired one is a gone slot: ENG_FM4_GONE), then SHDRUM (14), SWARM (15), FMTONE (16), WAVETONE (17): the other engines keep their numbers */
+#define NENGINES (14 + FELUCCA_SHDRUM + FELUCCA_SWARM + FELUCCA_FMTONE + FELUCCA_WAVETONE + 3 * FELUCCA_EXTRA)   /* 0..13 always (a retired one is a gone slot: ENG_FM4_GONE), then SHDRUM (14), SWARM (15), FMTONE (16), WAVETONE (17): the other engines keep their numbers */
 #define ENGI_ADDCOMB 7u /* the ADDCOMB engine (eng_addcomb.c): slot 7 (the number stays: stored projects and presets keep
                                   * pointing at it; it was WHEEL's, then OPX's). FELUCCA_ADDCOMB=0 builds without it: slot
                                   * 7 is then a retired one (ENG_FM4_GONE) */
@@ -192,6 +198,9 @@ static void params_by_count(int16_t *out, const int16_t *in, uint32_t np, const 
 #define ENGI_SWARM 15u           /* (eng_swarm.c, ported from Mini-Tone) */
 #define ENGI_FMTONE 16u          /* (eng_fmtone.c) */
 #define ENGI_WAVETONE 17u        /* (eng_wavetone.c, ported from Mini-Tone) */
+#define ENGI_PULSAR 18u          /* (eng_extra.c) */
+#define ENGI_TERRAIN 19u
+#define ENGI_BYTE 20u
 /* PHYS MODEL DRUM (MODEL 4, before 1.0) -> the DRUM engine, its E values in place: {MODEL, TUNE, TONE, DECY,
  * SNAP, ACC, KICK 0..127, PERC 0..127} -> {KIT, TUNE, TONE, DECY, SNAP, ACC, KICK 0..1, DRV 0}. 1 = it was one
  * (its engine is ENGI_DRUM now); projects (project.c) and user presets (upreset.c) */

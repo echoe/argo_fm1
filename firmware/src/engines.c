@@ -74,6 +74,9 @@ static void fmt_track_loaded(track_t *t) { (void)t; }
 #if FELUCCA_ADDCOMB
 #include "eng_addcomb.c" /* ADDCOMB: additive synth + 2 pitch-tracked comb filters (slot 7, was ADDCOMB) */
 #endif
+#if FELUCCA_EXTRA
+#include "eng_extra.c"          /* PULSAR, TERRAIN, BYTE */
+#endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
@@ -122,6 +125,11 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
 #if FELUCCA_WAVETONE
     &ENG_WAVETONE,               /* 17 (ENGI_WAVETONE; FELUCCA_WAVETONE=0 builds without it; it needs FMTONE) */
+#endif
+#if FELUCCA_EXTRA
+    &ENG_PULSAR,                 /* 18 */
+    &ENG_TERRAIN,                /* 19 */
+    &ENG_BYTE,                   /* 20 */
 #endif
 #if FELUCCA_ADPCM
     &ENG_ADPCM,                  /* 14 (ENGI_ADPCM; FELUCCA_ADPCM=0 builds without it) */
@@ -221,6 +229,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
 #if FELUCCA_WAVETONE
     ENGI_WAVETONE,               /* WAVETONE */
+#endif
+#if FELUCCA_EXTRA
+    ENGI_PULSAR, ENGI_TERRAIN, ENGI_BYTE,
 #endif
 };
 
