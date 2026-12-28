@@ -266,11 +266,14 @@ For the synth tweaks specific to this firmware we'll break the full controls dow
 
 ### PULSAR, TERRAIN and BYTE
 
-Three small engines (`firmware/src/eng_extra.c`, engines 18 to 20). They keep no engine memory, so they use none of the RAM pool. They're past the EDIT layer's 14 keys: pick them with the ENG knob, PRESETS or the web editor. LFO/ENV > SHP moves PULSAR's FORM, TERRAIN's ZOOM and BYTE's A; LFO/ENV > FLT moves TONE.
+Three small engines (`firmware/src/eng_extra.c`, engines 18 to 20). Pick them with the ENG knob or PRESETS on-device.
+LFO/ENV > SHP moves PULSAR's FORM, TERRAIN's ZOOM and BYTE's A; LFO/ENV > FLT moves TONE.
 
 - PULSAR: one short burst of a formant wave per note period. FORM, cycles per burst, wave, window, random MASK, on:off BRST patterns, and ALT (every other pulse at a higher formant).
 - TERRAIN: a point orbits a surface and the height is the sound. MAP, ZOOM, orbit RATIO and SIZE, centre X/Y, DRFT.
-- BYTE: in-tune bytebeat. Formula (ALGO), its numbers A and B, EVOL (how fast it changes), BITS, BODY (blend to sine), SUB.
+- BYTE: in-tune bytebeat. Formula (algorithm), its numbers A and B, EVOL (how fast it evolves), BITS, BODY (blend to sine), SUB.
+
+These engines are also not really gain staged. YMMV but I think they're cool so I added them?
 
 ## Other changes
 
@@ -324,6 +327,7 @@ If you don't know why something is happening to your sound, there are a few plac
 - If you want to, e.g., lock an FX, set FX Latch mode to ON in the second page of the Menu. FX settings (including DJ mode) will remain on with that.
 
 ## Changelog
+- 1.9.3 - three extra engines, because why not
 - 1.9.2 - tweaks to addcomb engine (gain staging, speed)
 - 1.9.1 - replacing op-x engine with addcomb (additive+comb) engine because op-x is just too heavy. adding two additional waves to WAVETONE. re-expanded slicer/DJFX length
 - 1.9.0 - Fixed tests.
