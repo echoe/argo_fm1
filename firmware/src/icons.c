@@ -258,6 +258,7 @@ static uint32_t engine_icon(const char *name)
         {"SWARM", ICON_DETUNE},               /* (the detuned cluster; a glyph of its own wanted) */
         {"FMTONE", ICON_MOD},                 /* (as FM6: operators patched) */
         {"WAVETONE", ICON_GRAIN},             /* (a stand-in: a glyph of its own wanted) */
+        {"PULSAR", ICON_WAVE}, {"TERRAIN", ICON_PHASE}, {"BYTE", ICON_BITS},
     };
     uint32_t i;
     for (i = 0; i < sizeof M / sizeof M[0]; i++)

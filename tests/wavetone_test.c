@@ -199,7 +199,7 @@ int main(void)
     uint32_t i, k, note = 57;                    /* A3: 220 Hz */
     double f0 = hz_of(note);
 
-    check("the engine is number 17, 17 engines come before it (FMTONE 16, SWARM 15, SHDRUM 14)", ENGI_WAVETONE == 17u && ENGINES[17] == &ENG_WAVETONE && NENGINES == 18u && ENGINE_ORDER[NENG_SHOWN - 1] == 17);
+    check("the engine is number 17, 17 engines come before it (FMTONE 16, SWARM 15, SHDRUM 14)", ENGI_WAVETONE == 17u && ENGINES[17] == &ENG_WAVETONE && NENGINES == 18u + 3u * FELUCCA_EXTRA && ENGINE_ORDER[NENG_SHOWN - 1 - 3 * FELUCCA_EXTRA] == 17);
 
     /* 1. pitch */
     {

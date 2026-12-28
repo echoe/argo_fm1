@@ -471,7 +471,7 @@ static void shk_render(track_t *t, drum_lane_t *L, int32_t *out, uint32_t n, con
         L->sh.s[1] = (L->sh.s[1] & SHD_AT) | (int32_t)(((uint32_t)(L->sh.s[1] & SHD_EMASK) * 3u) >> 2);
         L->sh.s[6] = 0;
     }
-    shd_run(&q, L->sh.ph, L->sh.s, pitch, y, n);
+    shd_run(&q, L->sh.ph, L->sh.s, pitch, y, n, 0);
     if (!q.clik)
         L->sh.s[6] = 0;                                                  /* (the click's envelope only runs with it) */
     L->sh.live = (uint8_t)shd_alive(&q, L->sh.s);

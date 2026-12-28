@@ -51,7 +51,7 @@ static uint32_t host_slots[3u * 0x14000u / 4u];          /* USR1..3 (zero: empty
 #define SMP_NALIAS 0u
 #endif
 #undef LAST_ENG
-#define LAST_ENG (FELUCCA_WAVETONE ? ENGI_WAVETONE : FELUCCA_FMTONE ? ENGI_FMTONE : FELUCCA_SWARM ? ENGI_SWARM : FELUCCA_SHDRUM ? ENGI_SHDRUM : ENGI_DRUM)   /* the last engine one can pick (engines.c ENGINE_ORDER) */
+#define LAST_ENG (FELUCCA_EXTRA ? ENGI_BYTE : FELUCCA_WAVETONE ? ENGI_WAVETONE : FELUCCA_FMTONE ? ENGI_FMTONE : FELUCCA_SWARM ? ENGI_SWARM : FELUCCA_SHDRUM ? ENGI_SHDRUM : ENGI_DRUM)   /* the last engine one can pick (engines.c ENGINE_ORDER) */
 #define LAST_KEY_ENG eng_vis(LY_INIT - 1u)   /* the engine on the last white key of the EDIT layer (ui_layer.c: the engines past the 14th have none) */
 #undef main
 
@@ -5224,6 +5224,9 @@ static int test_fm4_retired(void)
 #endif
 #if FELUCCA_WAVETONE
                                             , "WAVETONE"
+#endif
+#if FELUCCA_EXTRA
+                                            , "PULSAR", "TERRAIN", "BYTE"
 #endif
         };
         uint32_t last = 0xFFu, r = 0, n = 0;

@@ -540,6 +540,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/wavetone_project_test" tests/wavetone_project_test.c -lm
     run "WAVETONE: both oscillators, wavetable morph and band limits, PD, SYNC / RING / FM, noise types, filter, 4-voice cap, descriptors, corners, level, cost" "$OUT/wavetone_test"
     run "WAVETONE through the project store: bipolar OFS kept, clamped to its own range" "$OUT/wavetone_project_test"
+    $CC -O2 -w -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/extra_test" tests/extra_test.c -lm
+    run "PULSAR, TERRAIN, BYTE: preset levels, cost, parameter corners" "$OUT/extra_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/lead_test" tests/lead_test.c -lm
     run "LEAD: pitch under each XMOD, SYNC period, FM depth, DC, bounded corners, retrigger, descriptors" "$OUT/lead_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/fm6_test" tests/fm6_test.c -lm

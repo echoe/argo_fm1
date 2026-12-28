@@ -105,6 +105,9 @@ static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-",
 #if FELUCCA_WAVETONE
                                              "WAVETONE",
 #endif
+#if FELUCCA_EXTRA
+                                             "PULSAR", "TERRAIN", "BYTE",
+#endif
 #if FELUCCA_ADPCM
                                              "ADPCM",
 #endif

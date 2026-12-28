@@ -17,7 +17,7 @@
  *     both oscillators follow the PITCH ENVELOPE: SWEP semitones above (below, if negative) the key at the hit's
  *     start, falling to the key over SWP T. WAVE A sits TUN A semitones from the key, WAVE B TUN B.
  *
- * WAVE A / WAVE B   SIN TRI SAW SQR NOIS. Each wave is an oscillator with an envelope and a level, a layer (Argo: as the
+ * WAVE A / WAVE B   SIN TRI SAW SQR WHITE PINK BROWN BLUE METAL STEP DUST. Each wave is an oscillator with an envelope and a level, a layer (Argo: as the
  *                   synth's own, no PULSE wave and no pulse widths).
  * XMOD              how the layers meet: MIX adds them. FM: B modulates A's phase (index 0..16 radians over DPTH,
  *                   B's envelope shapes it: a bright attack that dulls as B dies away), A's envelope and level shape
@@ -71,7 +71,8 @@ enum {
 #define SHP_N (SHP_END - SHP_AATK)
 _Static_assert(SHP_END <= P_FM4_LEVEL + 1, "SHDRUM: its extra parameters live in the FM operator slots");
 
-static const char *const N_SHD_WAVE[] = {"SIN", "TRI", "SAW", "SQR", "NOIS"};
+static const char *const N_SHD_WAVE[] = {"SIN", "TRI", "SAW", "SQR", "WHITE", "PINK", "BROWN", "BLUE", "METAL",
+                                        "STEP", "DUST"};
 static const char *const N_SHD_XMOD[] = {"MIX", "FM", "RING", "SYNC"};
 static const char *const N_SHD_FTYP[] = {"OFF", "LP", "BP", "HP"};
 
@@ -118,11 +119,25 @@ static void shd_vp_load(shd_vp_t *q, const int16_t *p)
     q->fenv = (int8_t)clamp(p[SHP_FENV], -64, 63);
 }
 
+/* the coloured noises' state: engine memory, a pair (A, B) per voice */
+ENG_MEM_FITS("SHDRUM", sizeof(shd_noise_t) * 2 * NVOICE);
+static shd_noise_t *shd_noise_of(track_t *t, voice_t *v)
+{
+    uint32_t i;
+    if (t < &trk[0] || t >= &trk[NPART])
+        return 0;                                        /* (no memory: they play WHITE) */
+    i = (uint32_t)(v - t->v);
+    return i < NVOICE ? (shd_noise_t *)ENG_MEM(t - trk) + 2u * i : 0;
+}
+
 static void shd_note_on(track_t *t, voice_t *v)
 {
+    shd_noise_t *ns = shd_noise_of(t, v);
     shd_vp_t q;
     shd_vp_load(&q, t->p);
     shd_start(v->ph, v->s, &q, v->age);
+    if (ns)
+        memset(ns, 0, 2u * sizeof *ns);
     v->env_out = v->vel * 258;                            /* the hit starts at its level (as DRUM) */
     v->env = 1 << 24;
 }
@@ -154,7 +169,7 @@ static void shd_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     if (n > CTL)
         n = CTL;
     shd_vp_load(&q, t->p);
-    shd_run(&q, v->ph, v->s, m->pitch16, y, n);
+    shd_run(&q, v->ph, v->s, m->pitch16, y, n, shd_noise_of(t, v));
     for (i = 0; i < n; i++)
         out[i] += voice_amp(soft_knee(y[i], 24000), m, i) << 1;
 }
@@ -233,4 +248,5 @@ static const engine_t ENG_SHDRUM = {
     .poly = 0,
     .sampled = 1,                                  /* a hit restarts its phases (no phases kept over a retrigger) */
     .oneshot = 1,
+    .mem = sizeof(shd_noise_t) * 2 * NVOICE,
 };

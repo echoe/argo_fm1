@@ -24,7 +24,7 @@ static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u || e == 
 #else
 #define PCAT_DRUM_SH ""
 #endif
-static const char *const PRESET_CAT[18] = {
+static const char *const PRESET_CAT[21] = {
     "LPBPBKLBULLP",              /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
                                   * PLUCK, BRASS, WIND, STRINGS */
     "",                          /* 1 DIGITAL (retired) */
@@ -62,6 +62,11 @@ static const char *const PRESET_CAT[18] = {
 #endif
 #if FELUCCA_WAVETONE
     "LBUKPFDLLB" PCAT_WAVETONE,                /* 17 WAVETONE: SYNC LEAD, PWM BASS, RING BELL, HARM ORGAN, DRIFT PAD, WIND, NOISE HIT, RESO LEAD, SELF SINE, WAH BASS */
+#endif
+#if FELUCCA_EXTRA
+    "LBFFKP",                    /* 18 PULSAR */
+    "PUKBUP",                    /* 19 TERRAIN */
+    "LBKUFP",                    /* 20 BYTE */
 #endif
 };
 static uint32_t preset_cat(uint32_t e, uint32_t k)    /* factory preset k of engine e */

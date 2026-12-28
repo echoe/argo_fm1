@@ -154,7 +154,7 @@ int main(int argc, char **argv)
         fresh(0); trk[0].p[SHP_BLVL] = 0; trk[0].p[P_E2] = SHM_MIX; r0 = hit(36, 200, 0);
         trk[0].p[P_E2] = SHM_FM; trk[0].p[P_E3] = 60; r1 = hit(36, 200, 0); chk("FM (B silent) is not MIX", r0.hash != r1.hash && r1.peak > 100);
         /* (Argo) no PULSE wave and no pulse widths: the waves are SIN TRI SAW SQR NOIS; the loops below walk SHW_COUNT */
-        chk("the waves: SIN TRI SAW SQR NOIS, no PULSE", SHW_COUNT == 5 && ENG_SHDRUM.edit[0].max == 4 && strcmp(ENG_SHDRUM.edit[0].names[4], "NOIS") == 0);
+        chk("the waves: SIN TRI SAW SQR WHITE + six noises, no PULSE", SHW_COUNT == 11 && ENG_SHDRUM.edit[0].max == 10 && strcmp(ENG_SHDRUM.edit[0].names[4], "WHITE") == 0);
 #define PTRK(wa, wb, lb) do { fresh(0); trk[0].p[SHP_CLIK] = 0; trk[0].p[SHP_DRV] = 0; trk[0].p[SHP_BLVL] = (lb); trk[0].p[P_E0] = (wa); trk[0].p[P_E1] = (wb); } while (0)
         /* TUN A is layer A's pitch from the key, as TUN B is B's: +12 doubles a lone sine A's pitch, and does nothing with A silent */
         {

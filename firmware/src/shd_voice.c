@@ -6,7 +6,7 @@
 #ifndef SHD_VOICE_C
 #define SHD_VOICE_C
 
-enum { SHW_SIN, SHW_TRI, SHW_SAW, SHW_SQR, SHW_NOIS, SHW_COUNT };   /* (Argo: PULSE, the 6th, is gone with its widths; a stored 5 reads NOIS) */
+enum { SHW_SIN, SHW_TRI, SHW_SAW, SHW_SQR, SHW_NOIS, SHW_PINK, SHW_BROWN, SHW_BLUE, SHW_METAL, SHW_STEP, SHW_DUST, SHW_COUNT };   /* (Argo: PULSE, the 6th, is gone with its widths; a stored 5 reads NOIS) */
 enum { SHM_MIX, SHM_FM, SHM_RING, SHM_SYNC, SHM_COUNT };
 enum { SHF_OFF, SHF_LP, SHF_BP, SHF_HP, SHF_COUNT };
 
@@ -45,14 +45,74 @@ static int32_t shd_env(int32_t *st, uint32_t atk, uint32_t dec)   /* one control
     return e;
 }
 
-static inline int32_t shd_wave(uint32_t w, uint32_t ph, uint32_t inc, int32_t *nst)
+/* what the coloured noises keep between samples, one per layer (zeroed at each hit) */
+typedef struct {
+    int32_t lp[3];                  /* PINK / BLUE filters; lp[0]: BROWN, STEP's held value, DUST's tail */
+    int32_t prev;                   /* BLUE: the last pink value */
+    uint32_t ph[6];                 /* METAL: the six squares */
+} shd_noise_t;
+
+/* Paul Kellet's economy pink filter (-3 dB an octave) */
+static inline int32_t shd_pink(int32_t x, int32_t *b)
+{
+    b[0] += ((x * 3246) >> 15) - ((b[0] * 77) >> 15);
+    b[1] += ((x * 9716) >> 15) - ((b[1] * 1212) >> 15);
+    b[2] += ((x * 34495) >> 15) - ((b[2] * 14090) >> 15);
+    return b[0] + b[1] + b[2] + ((x * 6056) >> 15);
+}
+
+/* the noises after WHITE; inc is the layer's pitch (METAL and STEP follow the key, TUN and SWEP) */
+static int32_t shd_color(uint32_t w, uint32_t ph, uint32_t inc, int32_t *nst, shd_noise_t *ns)
+{
+    /* the 808's six cymbal oscillators: 205 304 370 523 540 800 Hz, as ratios in 1/256 */
+    static const uint16_t METAL[6] = {256, 380, 461, 652, 673, 998};
+    int32_t x, y;
+    uint32_t i;
+    if (w == SHW_METAL) {
+        for (x = 0, i = 0; i < 6u; i++) {
+            ns->ph[i] += (inc >> 10) * METAL[i];       /* the lowest: two octaves under the layer */
+            x += ns->ph[i] < 0x80000000u ? 5461 : -5461;
+        }
+        return x;
+    }
+    x = (int32_t)(noise32(nst) >> 16) - 32768;
+    switch (w) {
+    case SHW_PINK:
+        y = (shd_pink(x, ns->lp) * 3) >> 4;
+        break;
+    case SHW_BROWN:                                    /* low-passed around 220 Hz: rumble, body */
+        ns->lp[0] += (x - ns->lp[0]) >> 5;
+        y = ns->lp[0] * 4;
+        break;
+    case SHW_BLUE:                                     /* pink, differentiated (+3 dB an octave): air */
+        x = shd_pink(x, ns->lp);
+        y = ((x - ns->prev) * 3) >> 3;
+        ns->prev = x;
+        break;
+    case SHW_STEP:                                     /* a new value 16 times a cycle: pitched, chip-like */
+        if (inc >= 0x10000000u || (uint32_t)(ph << 4) < (inc << 4) || !ns->lp[0])
+            ns->lp[0] = x;
+        return ns->lp[0];
+    default:                                           /* DUST: sparse clicks with a short tail: crackle */
+        ns->lp[0] -= ns->lp[0] >> 3;
+        if ((noise32(nst) >> 24) < 3u)
+            ns->lp[0] = x;
+        return ns->lp[0];
+    }
+    return clamp(y, -32767, 32767);
+}
+
+static inline int32_t shd_wave(uint32_t w, uint32_t ph, uint32_t inc, int32_t *nst, shd_noise_t *ns)
 {
     switch (w) {
     case SHW_SIN: return sine_i(ph);
     case SHW_TRI: return osc_tri(ph);
     case SHW_SAW: return osc_saw(ph, inc);
     case SHW_SQR: return osc_pulse(ph, inc, 0x80000000u);
-    default: return (int32_t)(noise32(nst) >> 16) - 32768;
+    default:
+        if (w != SHW_NOIS && ns)
+            return shd_color(w, ph, inc, nst, ns);
+        return (int32_t)(noise32(nst) >> 16) - 32768;
     }
 }
 
@@ -79,7 +139,8 @@ static int shd_alive(const shd_vp_t *q, const int32_t *s)
 
 /* one block (n <= CTL samples) of the hit at pitch16 (1/16 semitones, 0..2047): y[] gets the signal ahead of the voice's
  * knee and amplitude (Q15 scale, about full scale for a layer at 100 %) */
-static void shd_run(const shd_vp_t *q, uint32_t *ph, int32_t *st, int32_t pitch16, int32_t *y, uint32_t n)
+static void shd_run(const shd_vp_t *q, uint32_t *ph, int32_t *st, int32_t pitch16, int32_t *y, uint32_t n,
+                    shd_noise_t *ns)
 {
     uint32_t wa = q->wa, wb = q->wb, xm = q->xm, ft = q->ftyp;
     int32_t depth = q->depth, drv = q->drv, clk = q->clik, fold = q->fold, crsh = q->crsh;
@@ -130,7 +191,7 @@ static void shd_run(const shd_vp_t *q, uint32_t *ph, int32_t *st, int32_t pitch1
     }
     for (i = 0; i < (int32_t)n; i++) {
         int32_t eA = (eA0 + (((eA1 - eA0) * i) >> 5)) >> 9, eB = (eB0 + (((eB1 - eB0) * i) >> 5)) >> 9;   /* Q15 */
-        int32_t bb = (shd_wave(wb, phB, iB, &nst) * eB) >> 15, aa, s;
+        int32_t bb = (shd_wave(wb, phB, iB, &nst, ns ? ns + 1 : 0) * eB) >> 15, aa, s;
         uint32_t pa = phA, ia = iA, pb;
         if (xm == SHM_FM)
             pa += (uint32_t)bb * dd;                      /* B's enveloped wave into A's phase */
@@ -138,7 +199,7 @@ static void shd_run(const shd_vp_t *q, uint32_t *ph, int32_t *st, int32_t pitch1
             int32_t rq = 8 + (int32_t)(((uint32_t)depth * 56u * (uint32_t)eB) >> 22);   /* x1..x8 in Q3 */
             ia = ((iA > 0x1FFFFFFFu ? 0x1FFFFFFFu : iA) >> 3) * (uint32_t)rq;
         }
-        aa = (shd_wave(wa, pa, ia, &nst) * eA) >> 15;
+        aa = (shd_wave(wa, pa, ia, &nst, ns) * eA) >> 15;
         s = ((aa * gA) >> 15) + ((bb * gB) >> 15);
         if (xm == SHM_RING)                               /* DPTH: the two layers added -> their product */
             s = (((s >> 1) * (32767 - md)) >> 14) + ((((((aa * bb) >> 15) * gr) >> 15) * md) >> 15);
