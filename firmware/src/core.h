@@ -9,8 +9,10 @@
 
 /* ------------------------------------------------------------ sizes --- */
 #define NVOICE 8                 /* voices per part, and the budget shared by all parts */
-#define NPART 4                  /* synth parts: tracks 1..4 */
-#define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
+#define NPART 8                  /* synth parts: tracks 1..8 */
+#define NTRK NPART               /* tracks that play: every track is a part */
+#define NSAV 4                   /* tracks the stored formats, SONG, the sequence banks and the protocol hold (1..4):
+                                  * tracks 5 and 6 are not saved yet */
 #ifndef NSTEP
 #define NSTEP 128                /* steps per sequence (a track holds one, patbank.c eight): 1.9 128, 64 before. Up to 128 (the place of a motion record) */
 #endif
@@ -98,9 +100,12 @@ static uint8_t c1_core[NPART];
 #if FELUCCA_EXTRA && !FELUCCA_WAVETONE
 #error "FELUCCA_EXTRA is engines 18..20 and needs the WAVETONE engine (17)"
 #endif
+#ifndef FELUCCA_PHYS
+#define FELUCCA_PHYS 0    /* the PHYS engine: not built, to fit eight tracks' engine memory (engine 9 stays reserved) */
+#endif
 #ifndef FELUCCA_ADDCOMB
 #define FELUCCA_ADDCOMB 1 /* the ADDCOMB engine (eng_addcomb.c), engine 7: additive synth through two
-                                 * pitch-tracked comb filters; FELUCCA_ADDCOMB=0 builds without it (slot 7 retired) */
+                                 * pitch-tracked comb filters; FELUCCA_ADDCOMB=0 builds without it (slot 7 retired), then re-added to use different implementation */
 #endif
 #define NENGINES (14 + FELUCCA_SHDRUM + FELUCCA_SWARM + FELUCCA_FMTONE + FELUCCA_WAVETONE + 3 * FELUCCA_EXTRA)   /* 0..13 always (a retired one is a gone slot: ENG_FM4_GONE), then SHDRUM (14), SWARM (15), FMTONE (16), WAVETONE (17): the other engines keep their numbers */
 #define ENGI_ADDCOMB 7u /* the ADDCOMB engine (eng_addcomb.c): slot 7 (the number stays: stored projects and presets keep
@@ -114,7 +119,7 @@ static uint8_t c1_core[NPART];
 #error "FELUCCA_ADPCM is not ported to Argo's engine numbers (14 is SHDRUM): see core.h"
 #endif
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - !FELUCCA_GRAIN - !FELUCCA_SLICE - !FELUCCA_ADDCOMB)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - !FELUCCA_GRAIN - !FELUCCA_SLICE - !FELUCCA_ADDCOMB - !FELUCCA_PHYS)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 48u             /* user presets (upreset.c; 1.7.1: 32 before) */
 
@@ -357,7 +362,7 @@ _Static_assert(sizeof(motion_store_t) == 4u + 4u * MOTION_MAX, "motion RAM layou
  * nothing there) and its repeats (1..16). Up to 1.1 a row was {slot, repeat}, all four tracks on that slot
  * (chain_v9_t, FUN6..FUN9): it loads as a section with the four on it (song_chain.c chain_from_v9) */
 #define CHAIN_SILENT 4u
-typedef struct { uint8_t slot[NTRK], repeat; } chain_row_t;
+typedef struct { uint8_t slot[NSAV], repeat; } chain_row_t;
 /* 1.6: a lane's byte is its project slot (0..3, CHAIN_SILENT: the low three bits) and its sequence (patbank.c): 0 the one the
  * project was saved on (every song before this), 1..8 that sequence of the project's tracks. Older firmware reads a song
  * with a sequence chosen as no song (chain_valid) */

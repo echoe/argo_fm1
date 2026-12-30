@@ -40,3 +40,9 @@ Argo also separately thanks these makers:
 - DRUM-X (the DRUM engine's sound: `firmware/src/drumx_voice.c` and its nine factory kits): ported from [JIANT](https://github.com/juanjiant-bit/JIANT), a Felucca fork, by Juan Ignacio Antonucci ([GPL-3.0-only](LICENSE)); after the idea of Sonic Charge's Microtonic
 
 - LEAD (`firmware/src/eng_lead.c`, GPL-3.0-only): follows the architecture and the measured behaviour documented by Synth2 by Chab / Oxo Music (<https://github.com/chab/oxo_synth2>, MIT). It uses no Synth2 code.
+
+## Tessera generators
+
+The GEN generators in `firmware/src/tessera/` are from Tessera (<https://github.com/Rastapopolix/tessera>),
+Copyright (C) 2026 Theo Dainis, GPL-3.0-only. `gen_grids.h` carries the Mutable Instruments Grids drum map;
+see its header.

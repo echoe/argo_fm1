@@ -590,7 +590,7 @@ static int test_sound_loads(void)
     legacy.magic = PROJ_MAGIC_V6; legacy.size = sizeof legacy;
     legacy.parts = 0; legacy.phys = PROJ_PHYS;
     memcpy(legacy.g, decoded.g, sizeof legacy.g);
-    for (uint32_t ti = 0; ti < NTRK; ti++) {
+    for (uint32_t ti = 0; ti < NSAV; ti++) {
         memcpy(legacy.t[ti].p, decoded.t[ti].p, 61u * sizeof(int16_t));
         memcpy(legacy.t[ti].p + 61, decoded.t[ti].p + P_E0, 8u * sizeof(int16_t));
         legacy.t[ti].engine = decoded.t[ti].engine; legacy.t[ti].preset = decoded.t[ti].preset;
@@ -6995,7 +6995,9 @@ static int test_seq_tools(void)
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && str_eq(cur_page()->title, "AUTOMATION");
     press(B_SEQ); frames(320);
-    ok &= str_eq(cur_page()->title, "SEQUENCE");                               /* (1.6) */
+    ok &= str_eq(cur_page()->title, "SEQ 1");                               /* (1.6) */
+    press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "SEQ 2");
     press(B_SEQ); frames(320);
     ok &= str_eq(cur_page()->title, "STEP");
     press(B_SEQ); frames(320);
@@ -7003,7 +7005,7 @@ static int test_seq_tools(void)
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_EVENTS;
     press(B_SEQ); frames(320);
-    ok &= cur_page()->graph == GR_SEQS && str_eq(cur_page()->title, "SEQUENCE");   /* 1.6: the fourth page */
+    ok &= cur_page()->graph == GR_SEQS && str_eq(cur_page()->title, "SEQ 1");   /* 1.6: the fourth page */
     bad += check("1.2: a tap on STEP: DETAIL (1.5.1), DETAIL 2, AUTOMATION, SEQUENCE (1.6), then STEP again (five SEQ pages; the hint until the layer "
                  "was opened)", ok);
     go_title("ENV"); frame();
@@ -7360,7 +7362,7 @@ static int test_layer_lock(void)
     btn_down(B_SEQ); frames(500);
     ok &= ui.layer == LAYER_SEQ && !ui.lock;
     btn_up(B_SEQ); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SEQUENCE");
+    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SEQ 1");
     press(B_GLO); frames(400);
     ok &= str_eq(cur_page()->title, "SONG") && !ui.lock;
     press(B_GLO);
@@ -8983,18 +8985,18 @@ static int lanes_near(uint32_t blocks, uint32_t samples) { return blocks * 32u +
 static int test_song_lanes(void)
 {
     int bad = 0, ok;
-    uint32_t n = 0, h, k, i, st, rev[NTRK];
+    uint32_t n = 0, h, k, i, st, rev[NSAV];
     h = song_probe(&n);
     bad += check("SONG of rows (one slot each): bit for bit as before lanes, block by block (song_probe.h)",
                  h == SONG_PROBE_GOLDEN && n == SONG_PROBE_BLOCKS);
     seq_stop();
     ui_power_on();
-    for (k = 0; k < NTRK; k++) rev[k] = (uint32_t)trk[k].p[P_REV];
+    for (k = 0; k < NSAV; k++) rev[k] = (uint32_t)trk[k].p[P_REV];
     /* A: notes 60 + k, LEN 4 of 1/16, QUANTIZE ON; T3 automated (REV 100 on its step 1). B: notes 72 + k, T1 LEN 8,
      * T2 LEN 6, T3 LEN 4 of 1/8 QUANTIZE OFF, T4 LEN 2 */
     for (st = 0; st < 2u; st++) {
-        static const int16_t LEN[2][NTRK] = {{4, 4, 4, 4}, {8, 6, 4, 2}};
-        for (k = 0; k < NTRK; k++) {
+        static const int16_t LEN[2][NSAV] = {{4, 4, 4, 4}, {8, 6, 4, 2}};
+        for (k = 0; k < NSAV; k++) {
             track_t *t = &trk[k];
             track_defaults_steps(t);
             motion_clear(t);
@@ -9016,7 +9018,7 @@ static int test_song_lanes(void)
         }
         project_save(st);
     }
-    for (k = 0; k < NTRK; k++) {                      /* the working patterns: notes 48 + k, LEN 3 of 1/16, no automation */
+    for (k = 0; k < NSAV; k++) {                      /* the working patterns: notes 48 + k, LEN 3 of 1/16, no automation */
         track_t *t = &trk[k];
         motion_clear(t);
         for (i = 0; i < 16u; i++) t->step[i].note[0] = (uint8_t)(48u + k);
@@ -9039,7 +9041,7 @@ static int test_song_lanes(void)
     n = 1u + lanes_until(0, 4000);
     bad += check("  section 1 lasts T1's loop (A: 4 x 1/16)", chain.row == 1u && lanes_near(n, 4u * div_samples(2)));
     ok = chain.clk == 1u && !trk[0].seq_n && !trk[3].seq_n && trk[2].seq_notes[0] == 62 && trk[1].seq_notes[0] == 73;
-    for (k = 0; k < NTRK; k++) ok &= trk[k].seq_idx == 0u;
+    for (k = 0; k < NSAV; k++) ok &= trk[k].seq_idx == 0u;
     ok &= trk[2].p[P_REV] == 100 && trk[2].p[P_SLEN] == 4 && trk[2].p[P_SQNT] == 1;
     bad += check("SONG lanes: T1 \"-\" releases its note; all four from step 1 together; T3 plays A with its automation", ok);
     ok = 1;
@@ -9056,7 +9058,7 @@ static int test_song_lanes(void)
     while (n < 8000u && chain.running && chain.row == 2u) {
         events_block(32);
         n++;
-        for (k = 0; k < NTRK; k++) ok &= chain.row != 2u || !trk[k].seq_n;   /* (the block it ends in plays the next) */
+        for (k = 0; k < NSAV; k++) ok &= chain.row != 2u || !trk[k].seq_n;   /* (the block it ends in plays the next) */
     }
     bad += check("SONG lanes: every lane silent: nothing plays for a 4/4 bar (16 x 1/16); T3's automation back",
                  ok && chain.row == 3u && lanes_near(n, 16u * div_samples(2)));
@@ -9065,7 +9067,7 @@ static int test_song_lanes(void)
     bad += check("SONG lanes: B A B A: T3 B's 1/8 and QUANTIZE OFF, the others theirs", ok);
     n = lanes_until(3, 8000);
     ok = !chain.running && !song.playing && lanes_near(n + 1u, 8u * div_samples(2));
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         ok &= trk[k].p[P_SLEN] == 3 && trk[k].p[P_SDIV] == 2 && trk[k].p[P_SQNT] == 1 && trk[k].step[0].note[0] == 48u + k &&
               trk[k].p[P_REV] == (int16_t)rev[k] && !trk[k].seq_n;
     bad += check("SONG lanes: the end (T1 B's 8 steps) stops; the working patterns, LEN DIV and QUANTIZE back", ok);
@@ -9123,7 +9125,7 @@ static int test_song_lanes_drawn(void)
     ok = 1;
     {
         int32_t sp = SG_X0 + song_playx(&L) - sgv.off;
-        for (k = 0; k < NTRK; k++) ok &= sg_px(sp, SG_LY(k) + 1) == T_ACCENT;
+        for (k = 0; k < NSAV; k++) ok &= sg_px(sp, SG_LY(k) + 1) == T_ACCENT;
         ok &= sp > SG_X0 + 4 && sg_px(sp, SG_Y + SG_H) == T_ACCENT && sg_px(sp, SG_RY + 3) == T_ACCENT;
     }
     bad += check("SONG lanes drawn: the playhead crosses the four lanes to the ruler (ACCENT)", ok);
@@ -9153,7 +9155,7 @@ static int test_song_pictures(void)
     uint32_t i, d, want, lv[16] = {0};
     int32_t sx, wt;
     ui_power_on();
-    for (i = 0; i < NTRK; i++) {                     /* every track empty, 1/16, LEN 16 */
+    for (i = 0; i < NSAV; i++) {                     /* every track empty, 1/16, LEN 16 */
         memset(trk[i].step, 0, sizeof trk[i].step);
         for (d = 0; d < NSTEP; d++) trk[i].step[d].time = ST_REST;
         trk[i].p[P_SLEN] = 16; trk[i].p[P_SDIV] = 2;
@@ -9611,7 +9613,12 @@ static int test_seq_end_knob(void)
     ui_power_on();
     menu_put(MI_SEQSW, 1);
     song.playing = 1; trk[0].p[P_SLEN] = 16; trk[0].seq_idx = 2;
-    go_title("SEQUENCE"); frame();
+    go_title("SEQ 2"); frame();
+    turn(EN_K1, 1); frames(4); turn(EN_K2, 2); frames(4);
+    bad += check("SEQ 2: KNOB 1 turns track 5's sequence, KNOB 2 track 6's, 1..4 stay",
+                 pb_target(4) == 1u && pb_target(5) == 2u && !pb_target(0) && !pb_target(1));
+    turn(EN_K1, -1); frames(4); turn(EN_K2, -2); frames(4);
+    go_title("SEQ 1"); frame();
     ok = cur_page()->graph == GR_SEQS && pb_cur[0] == 0;
     turn(EN_K1, 1); frames(4);
     ok &= pb_cur[0] == 0 && pb_next[0] == 2;
@@ -9631,7 +9638,7 @@ static int test_seq_end_knob(void)
     /* PRESETS on SEQUENCE: right chains the selected track's sequence, left un-chains it (the sound stays) */
     ui_power_on();
     pb_clear_all();                                             /* (every track on sequence 1, nothing chained) */
-    go_title("SEQUENCE"); frame();
+    go_title("SEQ 1"); frame();
     {
         uint32_t snd = TSEL->preset, sel = song.sel;
         ok = cur_page()->graph == GR_SEQS && pb_cur[sel] == 0 && !pb_chained(sel, 0);
@@ -9696,7 +9703,7 @@ static int test_seq_end_knob(void)
         turn(EN_K1, 5); frames(4);                              /* (a knob turned after it stays: only a new style reloads them) */
         ok &= gen_set[sel][GS_DENS] == GSTYLE[2].dens + 5 && gen_style_of(sel) == 2u;
         turn(EN_K4, 200); frames(4);
-        ok &= gen_style_of(sel) == GEN_STYLES - 1u;             /* (the last: it stops) */
+        ok &= gen_style_of(sel) == GEN_ALL - 1u;                /* (the last: it stops) */
         turn(EN_K4, -200); frames(4);
         ok &= gen_style_of(sel) == 0u && gen_set[sel][GS_DENS] == GSTYLE[0].dens;
         gen_defaults();
@@ -9760,7 +9767,7 @@ static int test_seq_end_knob(void)
     {
         char h[16]; uint32_t on;
         ui_power_on();
-        go_title("SEQUENCE"); frame();
+        go_title("SEQ 1"); frame();
         song.sel = 1; pb_need(); pb_cmask[1] = 0;
         ok = preset_hint(h, &on) == 1 && str_eq(h, "CHAIN OFF");
         pb_chain_set(1, pb_target(1), 1);
@@ -10104,7 +10111,7 @@ static int test_home_tracks(void)
 static int test_no_flash_new_pages(void)
 {
     static const struct { const char *page; uint8_t knob; int32_t v; } E[] = {
-        {"SEQUENCE", EN_K1, 1}, {"SEQUENCE", EN_K3, 2}, {"SEQUENCE", EN_PRESET, 1}, {"SEQUENCE", EN_PRESET, -1},
+        {"SEQ 1", EN_K1, 1}, {"SEQ 1", EN_K3, 2}, {"SEQ 1", EN_PRESET, 1}, {"SEQ 1", EN_PRESET, -1},
         {"GEN", EN_K1, 4}, {"GEN", EN_K2, 5}, {"GEN", EN_K3, 6}, {"GEN", EN_K4, 1},
         {"CHORDS", EN_K1, 1}, {"CHORDS", EN_K2, 3}, {"CHORDS", EN_K3, 2}, {"CHORDS", EN_K4, 4}, {"CHORDS", EN_PRESET, 1},
         {"SONG", EN_PRESET, 2}};

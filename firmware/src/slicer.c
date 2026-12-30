@@ -48,7 +48,16 @@ static const uint16_t SL_PAT[SL_NPAT] = {
 };
 static const uint8_t SL_DEN[6] = {2, 4, 8, 3, 6, 12};   /* P_SLRATE (N_SLDIV): a step = 1 / DEN beats */
 
+/* FELUCCA_SLICER 0 (six tracks): no per-track buffers, so no SLICER, GRAIN or COMB; one buffer is left, 4096 stereo
+ * frames, for the FX keys (perform.c). 1: as before, for the host tests of those effects. */
+#ifndef FELUCCA_SLICER
+#define FELUCCA_SLICER 0
+#endif
+#if FELUCCA_SLICER
 static int16_t sl_buf[NTRK][SL_LEN] __attribute__((section(".pool")));
+#else
+static int16_t sl_buf[1][2u * SL_LEN] __attribute__((section(".pool")));
+#endif
 typedef struct {
     uint32_t pos, len;           /* samples into the step, its length */
     uint32_t base;               /* the step without swing */
@@ -83,7 +92,7 @@ static uint32_t sl_pattern(const track_t *t)
     return SL_PAT[(uint32_t)(t->p[P_SLPAT] - 1) % SL_NPAT];
 }
 /* the mode: a value past STUT (a retired GRAIN, params.c param_fit turns it into OFF) is OFF */
-static inline uint32_t sl_mode(const track_t *t) { return (uint32_t)t->p[P_SLCR] > SL_STUT ? (uint32_t)SL_OFF : (uint32_t)t->p[P_SLCR]; }
+static inline uint32_t sl_mode(const track_t *t) { return !FELUCCA_SLICER || (uint32_t)t->p[P_SLCR] > SL_STUT ? (uint32_t)SL_OFF : (uint32_t)t->p[P_SLCR]; }
 
 /* the step clock enters the next step */
 static void sl_enter(const track_t *t, sl_t *s)
@@ -187,7 +196,7 @@ static void slicer_track(const track_t *t, int32_t *b, uint32_t n)
         if (m > n - i)
             m = n - i;
         if (act)
-            sl_seg(t, s, sl_buf[k], b + i, 0, m);
+            sl_seg(t, s, sl_buf[FELUCCA_SLICER ? k : 0], b + i, 0, m);
         s->pos += m;
         i += m;
     }
@@ -207,7 +216,7 @@ static __attribute__((noinline)) void slicer_track_sd(const track_t *t, int32_t 
         if (m > n - i)
             m = n - i;
         if (act)
-            sl_seg(t, s, sl_buf[k], b + i, sd + i, m);
+            sl_seg(t, s, sl_buf[FELUCCA_SLICER ? k : 0], b + i, sd + i, m);
         s->pos += m;
         i += m;
     }

@@ -14,9 +14,13 @@
  * PHYS with 3 voices, 12888 B, before the ELEK reverb needed the pool); an engine that needs more than ENG_MEM_PART grows it for
  * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
 #if FELUCCA_ADPCM
-#define ENG_MEM_PART 13344u    /* ADPCM: its 192 ms echo line, 8 voices and the DSP (13288 B; the host's pointers 13320) */
+#define ENG_MEM_PART 13344u /* ADPCM */
+#elif FELUCCA_PHYS
+#define ENG_MEM_PART 8592u  /* PHYS: 2 x 4296 B */
+#elif FELUCCA_ADDCOMB
+#define ENG_MEM_PART 2144u  /* new ADDFM: sizeof(addcomb_mem_t) = 2144 (FM6's 1776 is smaller) */
 #else
-#define ENG_MEM_PART 8592u     /* PHYS: 2 x 4296 B (FM6 1776 B: smaller) */
+#define ENG_MEM_PART 1776u  /* FM6 */
 #endif
 static union {
     uint64_t align;
@@ -105,7 +109,11 @@ static const engine_t *const ENGINES[NENGINES] = {
 #else
     &ENG_FM4_GONE,               /* 8: retired (GRAIN) */
 #endif
+#if FELUCCA_PHYS
     &ENG_PHYS,                   /* 9 (ENGI_PHYS) */
+#else
+    &ENG_FM4_GONE,               /* 9: not built (PHYS) */
+#endif
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
     &ENG_LEAD,                   /* 11 (was NOISE) */
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
@@ -212,7 +220,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_GRAIN
     8,                           /* GRAIN */
 #endif
+#if FELUCCA_PHYS
     9,                           /* PHYS */
+#endif
     11,                          /* LEAD */
 #if FELUCCA_SLICE
     13,                          /* SLICE */

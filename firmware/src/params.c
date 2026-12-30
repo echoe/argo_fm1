@@ -709,6 +709,7 @@ static const page_t PAGES[] = {
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
 #if FELUCCA_PATBANK
     {"GEN", FAM_ARP, SC_TRK, GR_GENS, {0, 1, 2, 3}},   /* 1.6_sequences: MODE GEN's DENS, CHORD, EVOLVE, ALGO of the selected track (ui_input.c gen_edit) */
+    {"GEN 2", FAM_ARP, SC_TRK, GR_GENS, {5, 255, 255, 255}},   /* SHAPE (Tessera styles) */
 #endif
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"DETAIL", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},   /* 1.5.1 (#199): the cursor step's CHANCE RATCH NUDGE VEL
@@ -717,7 +718,8 @@ static const page_t PAGES[] = {
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
 #if FELUCCA_PATBANK
-    {"SEQUENCE", FAM_SEQ, SC_TRK, GR_SEQS, {0, 1, 2, 3}},        /* 1.6: KNOB 1..4 pick the sequence (1..8) of track 1..4 (ui_input.c seqs_edit) */
+    {"SEQ 1", FAM_SEQ, SC_TRK, GR_SEQS, {0, 1, 2, 3}},
+    {"SEQ 2", FAM_SEQ, SC_TRK, GR_SEQS, {4, 5, 6, 7}},        /* 1.6: KNOB 1..4 pick the sequence (1..8) of track 1..4 (ui_input.c seqs_edit) */
 #endif
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */

@@ -149,7 +149,7 @@ static void power_cycle(void)                              /* the RAM lost, the 
     proj_name[0] = 0;
     chain_defaults(&chain_config);
     host_tracks_init();
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         trk[k].eng_req = trk[k].engine = (uint8_t)TRK_DEF[k][0];
     pb_ready = 0;
     pb_dirty = 0;
@@ -166,20 +166,20 @@ static uint32_t old_build(uint32_t o, uint32_t ver_meta)
     pb_wire[0] = 'P'; pb_wire[1] = 'B'; pb_wire[2] = 1; pb_wire[3] = (uint8_t)o;
     if (o < GS_N && ver_meta >= 2u) {
         pb_wire[2] = 2;
-        for (q = 0; q < NTRK; q++)
+        for (q = 0; q < NSAV; q++)
             pb_wire[4u + q] = gen_set[q][o];
     }
     if (o == 5u) {
         pb_wire[2] = (uint8_t)ver_meta;
         if (ver_meta >= 2u)
-            for (q = 0; q < NTRK; q++)
+            for (q = 0; q < NSAV; q++)
                 pb_wire[4u + q] = pb_cmask[q];
     }
     for (uint32_t qq = 0; qq < n; qq++)
         memcpy(pb_wire + pos + qq * PB_OLD_PAT_B, pb_pat[o * PB_PER + qq], PB_OLD_PAT_B);   /* (the old formats held 64 steps) */
     pos += n * PB_OLD_PAT_B;
     if (o == 5u) {
-        memcpy(pb_wire + pos, pb_cur, NTRK); pos += NTRK;
+        memcpy(pb_wire + pos, pb_cur, NSAV); pos += NSAV;
         memcpy(pb_wire + pos, pb_len, PB_NSEQ); pos += PB_NSEQ;
         for (q = 0; q < PB_NSEQ; q++) {
             int on = q % PB_N != pb_cur[q / PB_N];
@@ -246,7 +246,7 @@ static void fill_mirror(uint32_t seed, uint32_t per)
         pb_len[q] = (uint8_t)(8u + (q * 5u + seed) % 57u);
 }
 /* the mirror's sequences as they are kept: the note bytes of a step without notes are not (pb_canon) */
-static uint8_t eq_cur[NTRK];                              /* the playing sequences: the project's record has them, not the bank (pb_store_load) */
+static uint8_t eq_cur[NSAV];                              /* the playing sequences: the project's record has them, not the bank (pb_store_load) */
 static int pats_equal(const uint8_t a[PB_NSEQ][PB_PAT_B], const uint8_t b[PB_NSEQ][PB_PAT_B])
 {
     uint32_t q, i;
@@ -298,7 +298,7 @@ int main(void)
         ok &= pb_select(0, 0) == 0 && has(0, 0, 40) && !has(0, 5, 50) && trk[0].p[P_SLEN] == 12 && motion_count(&trk[0]) == 1 &&
               has(1, 0, 61) && pb_cur[1] == 0;
         ok &= pb_select(0, 3) == 0 && has(0, 5, 50) && trk[0].p[P_SLEN] == 32 && motion_count(&trk[0]) == 2;
-        ok &= pb_filled(0, 0) && pb_filled(0, 3) && !pb_filled(0, 1) && pb_select(0, 8) == 1 && pb_select(4, 0) == 1;
+        ok &= pb_filled(0, 0) && pb_filled(0, 3) && !pb_filled(0, 1) && pb_select(0, 8) == 1 && pb_select(NTRK, 0) == 1;
         bad += check("a switch keeps each sequence's steps, LEN and automation; the other tracks stay", ok);
     }
 
@@ -327,7 +327,7 @@ int main(void)
         host_tracks_init(); pb_ready = 0; pb_clear_all();       /* (the RAM only: the flash keeps project A) */
         note(0, 0, 99);
         ok &= project_save_as(1, "OTHER") == 0;
-        for (t = 0; t < NTRK; t++) { memset(trk[t].step, 0, sizeof trk[t].step); for (i = 0; i < NSTEP; i++) step_clear(&trk[t].step[i]); }
+        for (t = 0; t < NSAV; t++) { memset(trk[t].step, 0, sizeof trk[t].step); for (i = 0; i < NSTEP; i++) step_clear(&trk[t].step[i]); }
         memset(proj_slot, 0, sizeof proj_slot);              /* (the RAM copies lost: from flash) */
         project_load(0);
         ok &= pb_cur[0] == 7 && pb_cur[1] == 5 && has(0, 7, 47) && has(1, 3, 51) && !has(0, 0, 99);
@@ -374,7 +374,7 @@ int main(void)
     {   /* too much automation across the sequences: SAVE refused, flash as it was */
         reset();
         note(0, 0, 40);
-        for (t = 0; t < NTRK; t++)
+        for (t = 0; t < NSAV; t++)
             for (q = 1; q < PB_N; q++) {
                 pb_mo[t * PB_N + q].count = PB_MO_MAX;
                 pb_mo[t * PB_N + q].on = 1;
@@ -409,19 +409,19 @@ int main(void)
         menu_put(MI_SEQSW, 1);
         ok &= menu_get(MI_SEQSW) == 1 && (ui_prefs3 & (PREF_SEQ_END >> 24));
         (void)pb_request(0, 5);
-        for (t = 0; t < NTRK; t++) (void)pb_due(t);
+        for (t = 0; t < NSAV; t++) (void)pb_due(t);
         ok &= pb_cur[0] == 2 && pb_next[0] == 6;                   /* END, playing: waits (step 4 of 16) */
-        trk[0].seq_idx = 14; for (t = 0; t < NTRK; t++) (void)pb_due(t);
+        trk[0].seq_idx = 14; for (t = 0; t < NSAV; t++) (void)pb_due(t);
         ok &= pb_cur[0] == 2;
-        trk[0].seq_idx = 15; for (t = 0; t < NTRK; t++) (void)pb_due(t);                           /* the last step: the next one is the new sequence's */
+        trk[0].seq_idx = 15; for (t = 0; t < NSAV; t++) (void)pb_due(t);                           /* the last step: the next one is the new sequence's */
         ok &= pb_cur[0] == 5 && !pb_next[0];
         (void)pb_request(0, 1); (void)pb_request(0, 5);                  /* the one playing chosen again: the waiting one called off */
         ok &= pb_cur[0] == 5 && !pb_next[0];
         (void)pb_request(0, 4);
-        trk[0].seq_idx = 9; for (t = 0; t < NTRK; t++) (void)pb_due(t); trk[0].seq_idx = 2; for (t = 0; t < NTRK; t++) (void)pb_due(t);   /* a pass missed the last step: the wrap is seen */
+        trk[0].seq_idx = 9; for (t = 0; t < NSAV; t++) (void)pb_due(t); trk[0].seq_idx = 2; for (t = 0; t < NSAV; t++) (void)pb_due(t);   /* a pass missed the last step: the wrap is seen */
         ok &= pb_cur[0] == 4 && !pb_next[0];
         (void)pb_request(0, 6);
-        song.playing = 0; for (t = 0; t < NTRK; t++) (void)pb_due(t);                              /* stopped: at once */
+        song.playing = 0; for (t = 0; t < NSAV; t++) (void)pb_due(t);                              /* stopped: at once */
         ok &= pb_cur[0] == 6 && !pb_next[0];
         (void)pb_request(1, 3);                                       /* stopped: no waiting at all */
         ok &= pb_cur[1] == 3 && !pb_next[1];
@@ -519,7 +519,7 @@ int main(void)
         chain_defaults(&chain_config);
         for (i = 0; i < 4u; i++) {
             static const uint8_t pick[4] = {0, 1, 3, 6};            /* (as saved, the 1st, the 3rd, the 6th: the one saved on) */
-            for (t = 0; t < NTRK; t++) chain_config.row[i].slot[t] = CH_MAKE(t ? CHAIN_SILENT : 0u, 0u);
+            for (t = 0; t < NSAV; t++) chain_config.row[i].slot[t] = CH_MAKE(t ? CHAIN_SILENT : 0u, 0u);
             chain_config.row[i].slot[0] = CH_MAKE(0u, pick[i]);
             chain_config.row[i].repeat = 1;
         }
@@ -624,11 +624,11 @@ int main(void)
         const uint8_t *v;
         uint32_t len, t2, i2;
         reset();
-        for (t2 = 0; t2 < NTRK; t2++)                                                    /* (the playing sequences are the tracks' steps: empty ones) */
+        for (t2 = 0; t2 < NSAV; t2++)                                                    /* (the playing sequences are the tracks' steps: empty ones) */
             for (i2 = 0; i2 < NSTEP; i2++)
                 step_clear(&trk[t2].step[i2]);
         ok = pb_store_save(0, PB_ALLOBJ) == 0;
-        for (t2 = 0; t2 < NTRK; t2++) {
+        for (t2 = 0; t2 < NSAV; t2++) {
             v = st_view(OBJ_PB0 + t2, &len);
             ok &= v && len == PB_HDR + PB_N * (1u + PB_BM) && v[0] == 'P' && v[1] == 'B' && v[2] == PB_FMT && v[3] == t2;
         }
@@ -754,7 +754,7 @@ int main(void)
         ok &= pb_store_save(0, 1u << 2) == 0 && pb_new_meta(0) >= 0;      /* (one object asked for: the whole store, in order) */
         {
             uint32_t len2;
-            for (s2 = 0; s2 < NTRK; s2++)
+            for (s2 = 0; s2 < NSAV; s2++)
                 ok &= st_view(OBJ_PB0 + s2, &len2) && len2 >= PB_HDR && pb_wire[0] == 'P';
         }
         (void)free6;
@@ -762,7 +762,7 @@ int main(void)
     }
     {   /* a project's banks through the old format: SAVE / LOAD of a project saved by 1.8.6 */
         static uint8_t keep[PB_NSEQ][PB_PAT_B];
-        uint8_t cur2[NTRK];
+        uint8_t cur2[NSAV];
         reset();
         fill_mirror(11, 18); trim_old();
         eq_cur[0] = eq_cur[1] = eq_cur[2] = eq_cur[3] = 0;
@@ -780,6 +780,29 @@ int main(void)
         }
         ok &= pb_store_load(3) == 1 && pats_equal((const uint8_t (*)[PB_PAT_B])pb_pat, (const uint8_t (*)[PB_PAT_B])keep);
         bad += check("a song reads a sequence of a project saved in the old format (the store converts as it is read)", ok);
+    }
+
+    {   /* GEN's Tessera style kept after the sequences of the track's object */
+        static const uint8_t V[GS_N - GS_HDR] = {5, 90};
+        reset();
+        for (i = 0; i < sizeof V; i++) gen_set[2][GS_HDR + i] = V[i];
+        ok = pb_store_save(0, PB_ALLOBJ) == 0;
+        gen_defaults();
+        ok &= pb_store_load(0) >= 0 && !memcmp(&gen_set[2][GS_HDR], V, sizeof V) && !gen_set[1][GS_TSTY];
+        bad += check("GEN's Tessera style is saved and loaded with the sequences", ok);
+        gen_defaults();
+    }
+
+    {   /* tracks 5 and 6: eight sequences each, in RAM; tracks 1..4's are not touched, and no automation */
+        reset();
+        note(0, 0, 40); note(4, 0, 55); note(5, 1, 57);
+        ok = pb_select(4, 2) == 0 && !has(4, 0, 55);
+        note(4, 3, 58);
+        ok &= pb_select(4, 0) == 0 && has(4, 0, 55) && !has(4, 3, 58) && pb_select(4, 2) == 0 && has(4, 3, 58);
+        ok &= has(0, 0, 40) && has(5, 1, 57) && pb_filled(4, 0) && pb_filled(4, 2) && !pb_filled(4, 1);
+        ok &= motion_set_event(&trk[4], 3, P_ATK, 10) != 0 && motion.count == 0;
+        ok &= pb_store_save(0, PB_ALLOBJ) == 0 && pb_store_load(0) >= 0 && !pb_cur[4] && !pb_cur[5];
+        bad += check("T5 T6: their own sequences, the others untouched, a load clears their banks", ok);
     }
 
     printf(bad ? "patbank test FAILED\n" : "patbank test passed\n");

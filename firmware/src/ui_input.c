@@ -517,27 +517,35 @@ static int32_t accel(uint32_t role, int32_t s, int32_t range)
  * and EVOLVE and makes the pattern again in it) of the selected track */
 static void gen_edit(uint32_t slot, int32_t steps)
 {
-    uint32_t t = song.sel % NTRK;
-    if (slot == GS_ALGO) {
-        uint32_t cur = gen_style_of(t), nxt = (uint32_t)clamp((int32_t)cur + steps, 0, (int32_t)GEN_STYLES - 1);
-        if (nxt != cur) {
-            gen_style_pick(t, nxt);
-            pb_dirty |= 0xFu;
-            pb_gen++;
+    uint32_t t = song.sel % NTRK, f = cur_page()->id[slot & 3u], v;
+    if (slot >= 4u || f >= GS_N)
+        return;
+    if (f == GS_ALGO) {
+        uint32_t cur = gen_style_of(t), nxt = (uint32_t)clamp((int32_t)cur + steps, 0, (int32_t)GEN_ALL - 1);
+        if (nxt == cur)
+            return;
+        gen_style_pick(t, nxt);
+    } else {
+        switch (f) {
+        case GS_SHAPE: v = ((uint32_t)clamp((int32_t)gen_shape(t) + steps, 0, 127) + 64u) & 127u; break;
+        default: v = (uint32_t)clamp((int32_t)gen_set[t][f] + steps, 0, 127); break;
         }
-    } else if (slot < GS_N) {
-        gen_set[t][slot] = (uint8_t)clamp((int32_t)gen_set[t][slot] + steps, 0, 127);
-        pb_dirty |= 0xFu;                                /* (the settings are in the sequence store's first four objects) */
-        pb_gen++;
+        gen_set[t][f] = (uint8_t)v;
     }
+    pb_dirty |= 0xFu;                                    /* (the settings are in the sequence store's first four objects) */
+    pb_gen++;
 }
 #endif
 #if FELUCCA_PATBANK
 /* SEQ > SEQUENCE: KNOB k turns track k's sequence, 1..8 (no wrap) */
 static void seqs_edit(uint32_t slot, int32_t steps)
 {
-    int32_t n = (int32_t)pb_target(slot) + steps;      /* (from the waiting one: SEQ SWITCH END) */
-    seq_switch_ui(slot % NTRK, (uint32_t)clamp(n, 0, (int32_t)PB_N - 1));
+    uint32_t t = cur_page()->id[slot & 3u];             /* SEQ 1: tracks 1..4; SEQ 2: 5, 6 */
+    int32_t n;
+    if (slot >= 4u || t >= NTRK)
+        return;
+    n = (int32_t)pb_target(t) + steps;                  /* (from the waiting one: SEQ SWITCH END) */
+    seq_switch_ui(t, (uint32_t)clamp(n, 0, (int32_t)PB_N - 1));
 }
 #endif
 #if FELUCCA_PATBANK
@@ -553,7 +561,7 @@ static void song_seq_edit(int32_t steps)
     }
     if (ui.song_row >= chain_config.count || ui.song_row >= CHAIN_ROWS)
         return;
-    b = &chain_config.row[ui.song_row].slot[ui.song_trk % NTRK];
+    b = &chain_config.row[ui.song_row].slot[ui.song_trk % NSAV];
     s = CH_SLOT(*b);
     if (s >= 4u) {
         ui_message("SILENT: NO SEQ");
@@ -632,7 +640,7 @@ static void song_keys(uint32_t notes)
                 chain_config.row[0] = chain_row_of((uint32_t)s, 1);
         }
         {
-            uint8_t *lb = &chain_config.row[ui.song_row].slot[ui.song_trk % NTRK];
+            uint8_t *lb = &chain_config.row[ui.song_row].slot[ui.song_trk % NSAV];
             *lb = CH_MAKE(s, CH_SLOT(*lb) == (uint32_t)s ? CH_SEQ(*lb) : 0u);      /* (another slot: its saved sequence) */
         }
         ui.force = 1;
@@ -642,7 +650,7 @@ static void song_keys(uint32_t notes)
 static uint32_t song_leds(void)
 {
     uint32_t k, s;
-    if (ui.song_row >= chain_config.count || (s = CH_SLOT(chain_config.row[ui.song_row].slot[ui.song_trk % NTRK])) >= 4u)
+    if (ui.song_row >= chain_config.count || (s = CH_SLOT(chain_config.row[ui.song_row].slot[ui.song_trk % NSAV])) >= 4u)
         return 0;
     for (k = 0; k < 27u; k++)
         if (song_key(k) == (int32_t)s)
@@ -1128,7 +1136,7 @@ static void edit_param(uint32_t slot, int32_t steps)
             return;
         }
         if (slot == 1u) {
-            ui.song_trk = (uint8_t)clamp((int32_t)ui.song_trk + steps, 0, NTRK - 1);
+            ui.song_trk = (uint8_t)clamp((int32_t)ui.song_trk + steps, 0, NSAV - 1);
             return;
         }
         if (chain_busy()) { ui_message("STOP TO EDIT"); return; }
@@ -1138,8 +1146,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         }
         r = &chain_config.row[ui.song_row];
         if (slot == 2u) {
-            uint32_t ns = (uint32_t)clamp((int32_t)CH_SLOT(r->slot[ui.song_trk % NTRK]) + steps, 0, CHAIN_SILENT);
-            r->slot[ui.song_trk % NTRK] = CH_MAKE(ns, ns == CH_SLOT(r->slot[ui.song_trk % NTRK]) ? CH_SEQ(r->slot[ui.song_trk % NTRK]) : 0u);
+            uint32_t ns = (uint32_t)clamp((int32_t)CH_SLOT(r->slot[ui.song_trk % NSAV]) + steps, 0, CHAIN_SILENT);
+            r->slot[ui.song_trk % NSAV] = CH_MAKE(ns, ns == CH_SLOT(r->slot[ui.song_trk % NSAV]) ? CH_SEQ(r->slot[ui.song_trk % NSAV]) : 0u);
         } else
             r->repeat = (uint8_t)clamp((int32_t)r->repeat + steps, 1, 16);
         return;

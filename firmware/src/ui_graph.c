@@ -1265,7 +1265,7 @@ static const char *graph_project_name(uint32_t slot)  /* (after graph_project_us
 #define SG_Y 3                                         /* the lanes: y 3 .. 88 */
 #define SG_LH 20                                       /* a lane's height (its letter, the pattern's picture), SG_LG between two */
 #define SG_LG 2
-#define SG_H (NTRK * (SG_LH + SG_LG) - SG_LG)
+#define SG_H (NSAV * (SG_LH + SG_LG) - SG_LG)
 #define SG_LY(k) (SG_Y + (int32_t)(k) * (SG_LH + SG_LG))   /* lane k's top */
 #define SG_GAP 2                                       /* between two blocks (in a block's width) */
 #define SG_MINW 16                                     /* a block's least width, its gap included: a letter in it */
@@ -1937,6 +1937,8 @@ static void trk_short_name(uint32_t c, char *b)      /* the track's sound, b hol
         str_cpy(b, e->name, 13);
 }
 
+/* the first of the four tracks the track screens show: 1..4, or 3..6 with track 5 or 6 selected */
+static uint32_t trk_win(void) { return song.sel >= 4u ? NTRK - 4u : 0u; }
 /* MENU > LARGE: the four tracks in the strip under the tall cards (57 x LG_H_GRAPH each): the cushion (the selected
  * one the accent), REC / ARM / MUTE as on the full mixer, the sound's name, LEVEL as a gauge (THEME: the cards'),
  * the output meter under it (MID); a muted track DIM */
@@ -1968,7 +1970,7 @@ static void track_strip(uint32_t c, uint32_t sel, uint32_t st, uint32_t mute, ui
     cv_rrect(5, TSS_MY, gw, 3, 1, T_RAISE, T_SURF);
     if (m)
         cv_rrect(5, TSS_MY, m < 3 ? 3 : m, 3, 1, T_MID, T_RAISE);
-    cv_blit((uint32_t)CARD_X(c), LG_Y_GRAPH);
+    cv_blit((uint32_t)CARD_X(c - trk_win()), LG_Y_GRAPH);
 }
 static void draw_tracks(void)
 {
@@ -1979,7 +1981,7 @@ static void draw_tracks(void)
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
     }
-    for (c = 0; c < NTRK; c++) {
+    for (c = trk_win(); c < trk_win() + 4u; c++) {
         track_t *t = &trk[c];
         uint32_t sel = c == song.sel, lvl = trk_level(c), mute = t->p[P_MUTE] != 0, lit = (uint32_t)midi_lit(c);
         uint32_t arm = (song.rec >> c) & 1u, st = arm ? (song.playing ? 1u : 2u) : mute ? 3u : 0u, sig;
@@ -1996,10 +1998,10 @@ static void draw_tracks(void)
         ts.meter[c] = (uint8_t)(m < 0 ? 0 : m);
         sig = str_hash(1u + sel + st * 2u + (mute && arm) * 16u + hot * 32u, b) + lvl * 7919u +
               ts.meter[c] * 131u + (uint32_t)(pan + 128) * 104729u + (uint32_t)rv * 1299709u + mute * 3u + sk * 0x9E37u +
-              lit * 15485863u;                         /* (1.5.5: MIDI IN lights the cushion) */
-        if (!ui.force && sig == ts.col[c])
+              lit * 15485863u + c * 0x45D9F3Bu;                         /* (1.5.5: MIDI IN lights the cushion) */
+        if (!ui.force && sig == ts.col[c - trk_win()])
             continue;
-        ts.col[c] = sig;
+        ts.col[c - trk_win()] = sig;
         if (sk) {
             track_strip(c, sel, st, mute, arm, hot, lvl, b, lit);
             continue;
@@ -2055,7 +2057,7 @@ static void draw_tracks(void)
             GFX_HOOK_ALIGN(42 - KNOB_SMALL_R, 0, 42 + KNOB_SMALL_R, 0, AL_H, "mixer value under its knob");
             cv_text_in(42 - KNOB_SMALL_R, KS_Y + 17, 2 * KNOB_SMALL_R, &AF_S, v, rc, T_SURF);
         }
-        cv_blit((uint32_t)CARD_X(c), Y_GRAPH);
+        cv_blit((uint32_t)CARD_X(c - trk_win()), Y_GRAPH);
     }
 }
 /* HOME > TRACKS (1.3, Discussions #112 / #134: MENU > DISPLAY > HOME TRACKS): the four tracks as rows in the panel, one
@@ -2093,7 +2095,7 @@ static void home_track_row(uint32_t c)
     const step_t *s = seq_steps(t);
     uint32_t sel = c == song.sel, mute = t->p[P_MUTE] != 0, large = (ui_prefs & PREF_LARGE) != 0u, lit = (uint32_t)midi_lit(c);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), np = (len + 15u) / 16u, pg, p0, ph, i, sig, carry = 0;
-    int32_t y = Y_GRAPH + (int32_t)c * TR_PITCH, m, x, xr = 222, ch = large ? AF_M_CAP_H : AF_S_CAP_H;
+    int32_t y = Y_GRAPH + (int32_t)(c - trk_win()) * TR_PITCH, m, x, xr = 222, ch = large ? AF_M_CAP_H : AF_S_CAP_H;
     uint16_t bg = sel ? T_THEME : T_SURF, half = ux_mix(T_THEME, T_INK, 35);
     uint16_t cn = sel ? (mute ? ux_mix(T_THEME, T_INK, 55) : T_INK) : mute ? T_DIM : T_THEME;   /* a note */
     uint16_t ca = sel || mute ? cn : T_ACCENT, cs = sel ? half : T_RAISE;   /* accented; a stub */
@@ -2110,8 +2112,8 @@ static void home_track_row(uint32_t c)
     if (m < ts.meter[c] - 1)
         m = ts.meter[c] - 1;                         /* (falls as the MIXER's) */
     sig = str_hash(1u + sel + mute * 2u + large * 4u + t->eng_req * 8u, b) + steps_hash(t) * 31u + pg * 7919u +
-          ph * 104729u + len * 1299709u + lit * 15485863u;   /* (1.5.5: MIDI IN lights the cushion) */
-    if (!ui.force && sig == ts.col[c]) {
+          ph * 104729u + len * 1299709u + lit * 15485863u + c * 0x45D9F3Bu;   /* (1.5.5: MIDI IN lights the cushion) */
+    if (!ui.force && sig == ts.col[c - trk_win()]) {
         if (m != ts.meter[c]) {                      /* the meter alone: its slot */
             ts.meter[c] = (uint8_t)m;
             cv_begin(4, TR_MH, bg);
@@ -2120,7 +2122,7 @@ static void home_track_row(uint32_t c)
         }
         return;
     }
-    ts.col[c] = sig;
+    ts.col[c - trk_win()] = sig;
     ts.meter[c] = (uint8_t)m;
     cv_begin(TR_W, TR_H, T_BG);
     cv_rrect(0, 0, TR_W, TR_H, 5, bg, T_BG);
@@ -2279,7 +2281,7 @@ static void draw_gens(void)
 #if FELUCCA_PATBANK
 /* SEQ > SEQUENCE: under each track's card its eight sequences, one over the other (12 px, 2 apart): the one playing in the
  * accent, the ones with notes raised, the empty ones flat; the selected track's brighter */
-static uint32_t sqs_sig[NTRK];
+static uint32_t sqs_sig[4];
 static void draw_seqs(void)
 {
     uint32_t c, r;
@@ -2287,14 +2289,19 @@ static void draw_seqs(void)
         draw_gaps(graph_y(), graph_h());
         memset(sqs_sig, 0, sizeof sqs_sig);
     }
-    for (c = 0; c < NTRK; c++) {
-        uint32_t sel = c == song.sel, mask = 0, sig;
+    uint32_t k;
+    for (k = 0; k < 4u; k++) {
+        uint32_t sel, mask = 0, sig;
+        c = cur_page()->id[k];                               /* the track of this column, none past NTRK */
+        if (c >= NTRK)
+            continue;
+        sel = c == song.sel;
         for (r = 0; r < PB_N; r++)
             mask |= (uint32_t)pb_filled(c, r) << r;
         sig = (mask | (uint32_t)pb_cur[c] << 8 | sel << 12 | (uint32_t)pb_next[c] << 16 | (uint32_t)pb_cmask[c] << 20) * 2654435761u + 1u;
-        if (!ui.force && sig == sqs_sig[c])
+        if (!ui.force && sig == sqs_sig[k])
             continue;
-        sqs_sig[c] = sig;
+        sqs_sig[k] = sig;
         cv_begin(CARD_W, H_GRAPH, T_BG);
         for (r = 0; r < PB_N; r++) {
             int32_t y = 4 + 14 * (int32_t)r;
@@ -2309,7 +2316,7 @@ static void draw_seqs(void)
             GFX_HOOK_ALIGN(0, y, CARD_W, y + 12, AL_HV, "sequence cell digit centred");
             cv_text_in(0, y + CAP_IN(S, 12), CARD_W, &AF_S, b, ink, fill);
         }
-        cv_blit((uint32_t)CARD_X(c), Y_GRAPH);
+        cv_blit((uint32_t)CARD_X(k), Y_GRAPH);
     }
 }
 #endif
@@ -2321,7 +2328,7 @@ static void draw_home_tracks(void)
         lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
-        for (c = 1; c < NTRK; c++) {                 /* the 2 rows between two rows; LINE: a rule on the first */
+        for (c = 1; c < 4u; c++) {                 /* the 2 rows between two rows; LINE: a rule on the first */
             uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)c * TR_PITCH - 2);
             if (ux.style) {
                 lcd_fill(3, y, TR_W, 1, T_RULE);
@@ -2330,7 +2337,7 @@ static void draw_home_tracks(void)
             lcd_fill(3, ux.style ? y + 1u : y, TR_W, ux.style ? 1u : 2u, T_BG);
         }
     }
-    for (c = 0; c < NTRK; c++)
+    for (c = trk_win(); c < trk_win() + 4u; c++)
         home_track_row(c);
 }
 /* oscilloscope of the output, triggered on a rising zero crossing: a RAISE centre line, the trace 2 px (in silence
@@ -2534,7 +2541,7 @@ static void graph_song(void)
     song_lay_t L;
     const aafont_t *fl = &AF_M;                       /* the line: the selected cell's detail and the length, M */
     int32_t off, px, sp, hi = SG_X0 + SG_W, bx, x0, ly = SG_IY - (AF_M_CAP_Y + AF_M_CAP_H);
-    uint32_t i, j, k, c = song_cur(), lane = ui.song_trk % NTRK, total, bars;
+    uint32_t i, j, k, c = song_cur(), lane = ui.song_trk % NSAV, total, bars;
     char b[24], a[12];
     song_layout(&L);
     off = song_follow(&L);
@@ -2542,14 +2549,14 @@ static void graph_song(void)
     sp = px >= 0 ? SG_X0 + px - off : -100;
     total = L.u0[L.n];
     bars = (total + SG_BARU - 1u) / SG_BARU;
-    for (k = 0; k < NTRK; k++)                        /* the lanes' cushions */
+    for (k = 0; k < NSAV; k++)                        /* the lanes' cushions */
         cv_trk(SG_TX, SG_LY(k) + (SG_LH - 16) / 2, 16, k, k == lane ? T_ACCENT : T_MID, T_SURF);
     for (i = 1; i < L.n; i++) {                       /* the sections' boundaries, faint, behind the blocks */
         int32_t x = SG_X0 + L.x[i] - off - 1;
         if (x >= SG_X0 && x < hi)
             cv_rect(x, SG_Y, 1, SG_H, T_LINE);
     }
-    for (k = 0; k < NTRK; k++)                        /* the lanes: a block per run of one slot, "-" a faint line */
+    for (k = 0; k < NSAV; k++)                        /* the lanes: a block per run of one slot, "-" a faint line */
         for (i = 0; i < L.n; i = j) {
             uint32_t sb = chain_config.row[i].slot[k], s = CH_SLOT(sb);
             for (j = i + 1u; j < L.n && chain_config.row[j].slot[k] == sb; j++)     /* (a run of one slot and one sequence) */
@@ -2587,11 +2594,11 @@ static void graph_song(void)
         r1 = r1 < hi ? r1 : hi;
         if (r1 > r0) cv_rect(r0, SG_RY, r1 - r0, 1, T_LINE);
         if (sp >= SG_X0 && sp < hi - 1) {              /* the playhead, across the lanes (INK on the cell selected) */
-            for (k = 0; k < NTRK; k++) {
+            for (k = 0; k < NSAV; k++) {
                 uint32_t s = c < L.n ? CH_SLOT(chain_config.row[c].slot[k]) : CHAIN_SILENT;
                 int on = k == lane && s < 4u && graph_project_used(s) && sp >= SG_X0 + L.x[c] - off &&
                          sp + 2 <= SG_X0 + L.x[c + 1u] - off - SG_GAP;
-                cv_rect(sp, SG_LY(k), 2, SG_LH + (k + 1u < NTRK ? SG_LG : 0), on ? T_INK : T_ACCENT);
+                cv_rect(sp, SG_LY(k), 2, SG_LH + (k + 1u < NSAV ? SG_LG : 0), on ? T_INK : T_ACCENT);
             }
             cv_rect(sp, SG_Y + SG_H, 2, SG_RY - SG_Y - SG_H + 6, T_ACCENT);
         }

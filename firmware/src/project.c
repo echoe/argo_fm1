@@ -128,11 +128,11 @@ typedef struct {
                                                 * 0 (a reserved byte before 1.0): MODEL 2 was DUST */
     uint8_t rsv;
     uint16_t slusr;                            /* Argo: the SLICER's USER pattern (slicer.c sl_user), bytes 65 and 67 of the store */
-    proj_trk_t t[NTRK];
+    proj_trk_t t[NSAV];
     chain_config_t chain;
     motion_store_t motion;
-    uint8_t fm6[NTRK][FM6_PACKED];             /* each track's FM6 patch, packed (eng_fm6.c) */
-    uint8_t mch[NTRK];                         /* 1.5.5: MIDI IN TRACK's channels, as song.mch (PROJ_MIDI_OFF) */
+    uint8_t fm6[NSAV][FM6_PACKED];             /* each track's FM6 patch, packed (eng_fm6.c) */
+    uint8_t mch[NSAV];                         /* 1.5.5: MIDI IN TRACK's channels, as song.mch (PROJ_MIDI_OFF) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
     uint32_t sum;
 } project_t;
@@ -143,11 +143,11 @@ typedef struct {                               /* format 5, before the song chai
     uint32_t magic, size;
     int16_t g[G_COUNT];
     uint8_t sel, parts, phys, rsv;
-    proj_trk_v5_t t[NTRK];
+    proj_trk_v5_t t[NSAV];
     uint32_t sum;
 } project_v5_t;
 typedef struct { uint32_t magic, size; int16_t g[G_COUNT]; uint8_t sel, parts, phys, rsv;
-    proj_trk_v5_t t[NTRK]; chain_v9_t chain; uint32_t sum; } project_v6_t;
+    proj_trk_v5_t t[NSAV]; chain_v9_t chain; uint32_t sum; } project_v6_t;
 _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "frozen formats 5 / 6 sizes");
 /* Serialized FUN7 keeps the retained cache's exact extent. Params are biased
  * bytes, steps pack n/time/flags. Reserved tail is zero and covered by hash.
@@ -163,7 +163,7 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_STORE_V8 3584u                    /* FUN8 */
 #define PROJ_STORE_V7 3388u                    /* FUN7 */
 #define PROJ_NAME_OFF (PROJ_STORE_SIZE - 4u - PROJ_NAME_LEN)
-#define PROJ_FM6_OFF (PROJ_NAME_OFF - NTRK * FM6_PACKED)
+#define PROJ_FM6_OFF (PROJ_NAME_OFF - NSAV * FM6_PACKED)
 /* 1.5.5 (#202): MIDI IN TRACK, the last 3 of FUN10's 16 spare bytes (just before the patches: the parameters a later
  * version adds grow from the other end, 13 bytes, 3 more track parameters). 24 bits LE: bits 5k..5k+4 track k's channel
  * as song.mch holds it (0..15 its distance up from channel k + 1, 16 OMNI, 17 OFF; 18..31 read as 0), bit 23 set: MIDI IN
@@ -183,7 +183,7 @@ typedef struct {                               /* format 4 (1.0 development buil
     uint32_t magic, size;
     int16_t g[G_COUNT];
     uint8_t sel, parts, phys, rsv;
-    proj_trk_v4_t t[NTRK];
+    proj_trk_v4_t t[NSAV];
     uint32_t sum;
 } project_v4_t;
 typedef struct {                               /* a track of format 3, read only */
@@ -195,7 +195,7 @@ typedef struct {                               /* format 3 (0.9 .. 1.0), read on
     uint32_t magic, size;
     int16_t g[G_COUNT];
     uint8_t sel, parts, rsv[2];
-    proj_trk_v3_t t[NTRK];
+    proj_trk_v3_t t[NSAV];
     uint32_t sum;
 } project_v3_t;
 #define PROJ_DEF_SOUND 0xFFu                   /* preset byte: the track's power-on sound, no steps (format 1) */
@@ -209,7 +209,7 @@ typedef struct {                               /* format 2 (until 0.9), read onl
     uint32_t magic, size;
     int16_t g[PROJ_NG_V2];
     uint8_t sel, rsv[3];
-    proj_trk_v2_t t[NTRK];
+    proj_trk_v2_t t[NSAV];
     uint32_t sum;
 } project_v2_t;
 typedef struct {                               /* format 1 (until 0.5 beta), read only */
@@ -274,7 +274,7 @@ static void proj_trk_from(proj_trk_t *d, const int16_t *p, uint32_t np, uint8_t 
 static void proj_grid(project_t *q)
 {
     uint32_t k, i;
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         if (q->t[k].engine == ENGI_DRUM)
             for (i = 0; i < PROJ_NSTEP; i++)
                 step_to_grid(&q->t[k].step[i]);
@@ -289,7 +289,7 @@ static void proj_trk_from_v2(proj_trk_t *d, const proj_trk_v2_t *s)
  * project_load gives it DRUM's kit (PROJ_DEF_KEEP; the SAMPLE PERC sound until 1.0.2). Idempotent */
 static void proj_drums_to_part(project_t *q)
 {
-    proj_trk_t *d = &q->t[NTRK - 1u];
+    proj_trk_t *d = &q->t[NSAV - 1u];
     if (q->parts == NPART)
         return;
     d->engine = ENGI_DRUM;                      /* DRUM's first kit: independent of today's power-on drum sound */
@@ -307,7 +307,7 @@ static void proj_phys(project_t *q)
     uint32_t k;
     if (q->phys >= PROJ_PHYS)
         return;
-    for (k = 0; k < NTRK; k++) {
+    for (k = 0; k < NSAV; k++) {
         proj_trk_t *d = &q->t[k];
         if (d->engine != ENGI_PHYS)
             continue;
@@ -330,7 +330,7 @@ static void proj_fm4(project_t *q)
 {
 #if !FELUCCA_FM4
     uint32_t k, i, n, hit = 0;
-    for (k = 0; k < NTRK; k++) {
+    for (k = 0; k < NSAV; k++) {
         proj_trk_t *d = &q->t[k];
         uint8_t v[FP_SIZE + 1u];
         uint32_t pr;
@@ -368,7 +368,7 @@ static void proj_fm4(project_t *q)
 static void proj_perc(project_t *q)
 {
     uint32_t k, i, n, hit = 0;
-    for (k = 0; k < NTRK; k++) {
+    for (k = 0; k < NSAV; k++) {
         proj_trk_t *d = &q->t[k];
         if (!drum_from_perc(d->engine, &d->p[P_E0]))
             continue;
@@ -406,7 +406,7 @@ static int proj_from_v4(project_t *q, const project_v4_t *v4, int n)
     q->sel = v4->sel;
     q->parts = v4->parts;
     q->phys = v4->phys;
-    for (i = 0; i < NTRK; i++)
+    for (i = 0; i < NSAV; i++)
         proj_trk_from(&q->t[i], v4->t[i].p, PROJ_NP_V4, v4->t[i].engine, v4->t[i].preset, v4->t[i].step);
     q->sum = proj_sum(q);
     proj_drums_to_part(q);
@@ -427,7 +427,7 @@ static int proj_from_v3(project_t *q, const project_v3_t *v3, int n)
     proj_rtype_room(q->g);
     q->sel = v3->sel;
     q->parts = v3->parts;
-    for (i = 0; i < NTRK; i++)
+    for (i = 0; i < NSAV; i++)
         proj_trk_from(&q->t[i], v3->t[i].p, PROJ_NP_V3, v3->t[i].engine, v3->t[i].preset, v3->t[i].step);
     q->sum = proj_sum(q);
     proj_drums_to_part(q);                     /* (a format 3 of firmware before 1.0: parts 0) */
@@ -446,7 +446,7 @@ static int proj_from_v2(project_t *q, const project_v2_t *v2, int n)
     q->size = sizeof *q;
     proj_g_from_v2(q->g, v2->g);
     q->sel = v2->sel;
-    for (i = 0; i < NTRK; i++)
+    for (i = 0; i < NSAV; i++)
         proj_trk_from_v2(&q->t[i], &v2->t[i]);
     proj_drums_to_part(q);                     /* (format 2 had the drum track: parts 0) */
     return 1;
@@ -466,7 +466,7 @@ static int proj_from_v1(project_t *q, const project_v1_t *v1, int n)
     proj_g_from_v2(q->g, v1->g);
     q->parts = NPART;                          /* (format 1 had no track 4) */
     proj_trk_from_v2(&q->t[0], &v1->t);
-    for (i = 1; i < NTRK; i++) {               /* the other tracks: their defaults, no steps */
+    for (i = 1; i < NSAV; i++) {               /* the other tracks: their defaults, no steps */
         uint32_t k;
         for (k = 0; k < P_COUNT; k++)
             q->t[i].p[k] = param_desc_of(trk_def_engine(i), k)->def;
@@ -485,7 +485,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t size);
 static void proj_fm6_init(project_t *q)
 {
     uint32_t t;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         memcpy(q->fm6[t], FM6_INIT, FM6_PACKED);
     q->sum = proj_sum(q);
 }
@@ -506,7 +506,7 @@ static int proj_import_any(project_t *q, const void *b, int n);
 static int proj_engines_ok(const project_t *q)
 {
     uint32_t t;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         if (q->t[t].engine >= NENGINES)
             return 0;
     return 1;
@@ -560,7 +560,7 @@ static int proj_import_old(project_t *q, const void *b, int n)
             memcpy(q->g, v->g, sizeof q->g);
             proj_rtype_room(q->g);
             q->sel = v->sel; q->parts = v->parts; q->phys = v->phys;
-            for (i = 0; i < NTRK; i++) {
+            for (i = 0; i < NSAV; i++) {
                 int16_t def[P_COUNT];
                 if (v->t[i].engine >= NENGINES) return 0;
                 for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of(v->t[i].engine, k)->def;
@@ -603,7 +603,7 @@ static uint32_t proj_name_get(char *d, const uint8_t *s)   /* its length */
 static uint32_t proj_route_fallback(const uint8_t *mch)
 {
     uint32_t k;
-    for (k = 1; k < NTRK; k++)
+    for (k = 1; k < NSAV; k++)
         if (mch[k] != mch[0])
             return 0;
     return mch[0] % 4u || mch[0] >= 16u ? 0u : mch[0] ? mch[0] / 4u + 1u : 0u;
@@ -611,7 +611,7 @@ static uint32_t proj_route_fallback(const uint8_t *mch)
 static void proj_midi_pack(uint8_t *b, const project_t *q)
 {
     uint32_t k, v = 0;
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         v |= (uint32_t)(q->mch[k] < MCH_N ? q->mch[k] : 0u) << (5u * k);
     if (q->g[G_ROUTE] == ROUTE_TRACK) {
         int16_t r = (int16_t)proj_route_fallback(q->mch);
@@ -623,7 +623,7 @@ static void proj_midi_pack(uint8_t *b, const project_t *q)
 static void proj_midi_unpack(project_t *q, const uint8_t *b)
 {
     uint32_t k, v = b[PROJ_MIDI_OFF] | (uint32_t)b[PROJ_MIDI_OFF + 1u] << 8 | (uint32_t)b[PROJ_MIDI_OFF + 2u] << 16, f;
-    for (k = 0; k < NTRK; k++) {
+    for (k = 0; k < NSAV; k++) {
         f = (v >> (5u * k)) & 31u;
         q->mch[k] = (uint8_t)(f < MCH_N ? f : 0u);
     }
@@ -637,13 +637,13 @@ static void proj_motion_pack(uint8_t *b, const motion_store_t *m);
 static int proj_pack(project_store_t *out, const project_t *q)
 {
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         for (i = 0; i < FM6_PACKED; i++)
             if (q->fm6[t][i] > 127u) return 0;
     if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[65] = (uint8_t)q->slusr; b[66] = P_COUNT; b[67] = (uint8_t)(q->slusr >> 8);   /* (65 and 67 were never written: 0) */
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < NSAV; t++) {
         for (i = 0; i < P_COUNT; i++) {
             int16_t pv = i == P_SLEN && q->t[t].p[i] > (int16_t)LEN_REC ? (int16_t)LEN_REC : q->t[t].p[i];   /* (1.9: LEN 128 is 127 here: patbank_store.c keeps it) */
             if (pv < -64 || pv > 127) return 0;
@@ -754,18 +754,18 @@ static int proj_motion_v9(motion_store_t *m, const uint8_t *b)
 static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
 {
     uint32_t pos = 68u, t, i, magic, size, sum, np = b[66], v7 = st == PROJ_STORE_V7, v10 = st == PROJ_STORE_SIZE;
-    uint32_t name_off = st - 4u - PROJ_NAME_LEN, end = v7 ? name_off : name_off - NTRK * FM6_PACKED;
+    uint32_t name_off = st - 4u - PROJ_NAME_LEN, end = v7 ? name_off : name_off - NSAV * FM6_PACKED;
     uint32_t mot = v10 ? PROJ_MOTION_V10 : PROJ_MOTION_V9, chn = v10 ? sizeof q->chain : sizeof(chain_v9_t);
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + st - 4u, 4);
     if (magic != (v7 ? PROJ_MAGIC_V7 : st == PROJ_STORE_V8 ? PROJ_MAGIC_V8 : st == PROJ_STORE_V9 ? PROJ_MAGIC_V9 : PROJ_MAGIC) ||
         size != st || sum != proj_hash(b, st - 4u) ||
-        np < 8u || np > P_COUNT || 68u + NTRK * (np + 2u + PROJ_NSTEP * 9u) + chn + mot > end)
+        np < 8u || np > P_COUNT || 68u + NSAV * (np + 2u + PROJ_NSTEP * 9u) + chn + mot > end)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
     memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64];
     if (v7 && (q->g[G_RTYPE] < 0 || q->g[G_RTYPE] > 1))   /* a FUN7 may still hold the old drum channel there */
         proj_rtype_room(q->g);
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < NSAV; t++) {
         int16_t values[P_COUNT], def[P_COUNT];
         for (i = 0; i < np; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
         q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
@@ -808,7 +808,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         q->slusr = (uint16_t)(b[65] | (uint32_t)b[67] << 8);   /* (Argo: 0 in every project before) */
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
     }
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < NSAV; t++) {
         if (v7)
             memcpy(q->fm6[t], FM6_INIT, FM6_PACKED);
         else
@@ -877,7 +877,7 @@ static void proj_steps(step_t *s, uint32_t n)   /* the first n steps of a loaded
 static void proj_bound(project_t *q)
 {
     uint32_t t, i;
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < NSAV; t++) {
         proj_steps(q->t[t].step, PROJ_NSTEP);
         for (i = 0; i < PROJ_NSTEP; i++) {
             step_t *s = &q->t[t].step[i];
@@ -925,7 +925,7 @@ static void project_capture(project_t *p)
     p->phys = PROJ_PHYS;
     p->slusr = sl_user;
     p->chain = chain_config;
-    for (i = 0; i < NTRK; i++) {
+    for (i = 0; i < NSAV; i++) {
         for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
@@ -996,7 +996,7 @@ static void project_cur_name(char *b) { str_cpy(b, proj_name, PROJ_NAME_LEN + 1u
 static int project_name(uint32_t slot, char *b) { return project_info(slot, b, 0, 0, 0); }
 /* .. and, len48 not 0, the length of each track's pattern as SONG plays it (song_chain.c chain_tick: the clock track's
  * LEN steps of its DIV, clamped as chain_prepare does) in 1/48 quarter notes (a 4/4 bar: 192; 0 = an empty slot):
- * len48[0..NTRK-1] */
+ * len48[0..NSAV-1] */
 static uint32_t len48_of(int32_t len, int32_t div)
 {
     uint32_t n = (uint32_t)clamp(len, TP[P_SLEN].min, TP[P_SLEN].max), d = (uint32_t)clamp(div, TP[P_SDIV].min, TP[P_SDIV].max);
@@ -1029,17 +1029,17 @@ static int project_info(uint32_t slot, char *b, uint16_t *len48, uint32_t *den, 
     uint32_t k;
     b[0] = 0;
     if (len48)
-        memset(len48, 0, NTRK * sizeof *len48);
+        memset(len48, 0, NSAV * sizeof *len48);
     if (den) {
-        memset(den, 0, NTRK * sizeof *den);
-        memset(n, 0, NTRK);
+        memset(den, 0, NSAV * sizeof *den);
+        memset(n, 0, NSAV);
     }
     if (!proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t)))
         return 0;
     proj_name_get(b, (const uint8_t *)proj_scratch.name);
-    for (k = 0; len48 && k < NTRK; k++)
+    for (k = 0; len48 && k < NSAV; k++)
         len48[k] = (uint16_t)len48_of(proj_scratch.t[k].p[P_SLEN], proj_scratch.t[k].p[P_SDIV]);
-    for (k = 0; den && k < NTRK; k++)
+    for (k = 0; den && k < NSAV; k++)
         den[k] = proj_density(&proj_scratch.t[k], &n[k]);
     return 1;
 }
@@ -1104,7 +1104,7 @@ static int project_erase(uint32_t slot)
     memset(&proj_slot[slot], 0, sizeof proj_slot[slot]);
     if (proj_cur == slot)
         proj_cur = PROJ_NO_SLOT;
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         if (pat_from[k] == slot + 1u)
             pat_from[k] = 0;
 #if FELUCCA_FLASH
@@ -1132,7 +1132,7 @@ static int project_restore_runtime(const project_t *input)
     proj_fm4(p);                                        /* .. that had DIGITAL tracks */
     proj_perc(p);                                       /* .. or SAMPLE PERC tracks */
     transport_req = 2;
-    panic_req = (1u << NTRK) - 1u;
+    panic_req = (1u << NSAV) - 1u;
     fm1_irq_off();                                      /* the audio ISR must not see half a project */
     seq_stop();
     transport_req = 0;
@@ -1145,13 +1145,15 @@ static int project_restore_runtime(const project_t *input)
         if (i != G_SLOT && i != G_LOAD && i != G_SAVE)
             song.g[i] = (int16_t)clamp(p->g[i], GP[i].min, GP[i].max);
     sl_user = p->slusr ? p->slusr : 0x5555u;            /* the SLICER's USER pattern (Argo; 0 = none saved: the default) */
-    for (k = 0; k < NTRK; k++)                          /* MIDI IN TRACK's channels (1.5.5; 0, channels 1..4, before) */
+    for (k = 0; k < NSAV; k++)                          /* MIDI IN TRACK's channels (1.5.5; 0, channels 1..4, before) */
         song.mch[k] = (uint8_t)(p->mch[k] < MCH_N ? p->mch[k] : 0u);
     midi_route = MIDI_ROUTE_AGAIN;                      /* (events_block: what the channels no longer hear let go) */
-    for (k = 0; k < NTRK; k++) {
+    for (k = 0; k < NSAV; k++) {
         track_t *t = &trk[k];
         const proj_trk_t *s = &p->t[k];
         uint32_t e = s->engine;                         /* (< NENGINES: proj_engines_ok) */
+        if (!eng_ok(e) && e != ENGI_DIGITAL)
+            e = 0;                                      /* (an engine not built, PHYS / ADDCOMB: ANALOG) */
         t->eng_req = (uint8_t)e;
         t->user = 0;                                    /* (no user preset slot is saved) */
         for (i = 0; i < P_COUNT; i++) {                 /* every value back inside its range (param_fit) */
@@ -1170,14 +1172,14 @@ static int project_restore_runtime(const project_t *input)
             fm6_adopt(k);
         }
     }
-    song.sel = (uint8_t)(p->sel < NTRK ? p->sel : 0u);
+    song.sel = (uint8_t)(p->sel < NSAV ? p->sel : 0u);
     fm1_irq_on();
     proj_name_get(proj_name, (const uint8_t *)p->name);
     proj_cur = PROJ_NO_SLOT;                            /* (project_load: its slot) */
     pat_from_set(0);                                    /* (project_load: its slot; the header's letter) */
     undo.trk = 0;                                       /* (ui.c) the undo copy belongs to the old project */
     undo_depth++;                                       /* and these loads take none */
-    for (k = 0; k < NTRK; k++) {                        /* the power-on sounds: format 1 (tracks 2..4), old drums */
+    for (k = 0; k < NSAV; k++) {                        /* the power-on sounds: format 1 (tracks 2..4), old drums */
         track_t *t = &trk[k];
         int16_t keep[P_COUNT];
         if (p->t[k].preset == PROJ_DEF_SOUND) {
@@ -1221,7 +1223,7 @@ static int project_new(void)
     for (i = 0; i < G_COUNT; i++)
         q->g[i] = GP[i].def;
     chain_defaults(&q->chain);
-    for (i = 0; i < NTRK; i++) {
+    for (i = 0; i < NSAV; i++) {
         for (k = 0; k < P_COUNT; k++)
             q->t[i].p[k] = param_desc_of(trk_def_engine(i), k)->def;
         q->t[i].engine = (uint8_t)trk_def_engine(i);
@@ -1314,14 +1316,14 @@ static uint32_t chain_prepare(void)
     uint32_t i, k, j, used = 0;
 #if FELUCCA_PATBANK && FELUCCA_FLASH
     uint32_t na = 0, saved_ok = 0;
-    uint8_t alt_s[CHAIN_ALT], alt_k[CHAIN_ALT], alt_q[CHAIN_ALT], saved[4][NTRK];
+    uint8_t alt_s[CHAIN_ALT], alt_k[CHAIN_ALT], alt_q[CHAIN_ALT], saved[4][NSAV];
 #endif
     if (transport_busy())
         return 2;
     if (!chain_valid(&chain_config) || !chain_config.count)
         return 1;
     for (i = 0; i < chain_config.count; i++)            /* the slots the lanes play (not the silent ones) */
-        for (k = 0; k < NTRK; k++) {
+        for (k = 0; k < NSAV; k++) {
             uint32_t s = CH_SLOT(chain_config.row[i].slot[k]);
             chain.src[i][k] = CHAIN_SILENT;
             if (s >= 4u)
@@ -1371,11 +1373,11 @@ static uint32_t chain_prepare(void)
                 }
                 m->count = (uint8_t)n;
             }
-            for (k = 0; k < NTRK; k++) {
+            for (k = 0; k < NSAV; k++) {
 #if FELUCCA_PATBANK && FELUCCA_FLASH
                 {   /* 1.9: the steps from NSTEP_REC up of the sequence the project was saved on, and their automation, are the bank's
                      * (the record holds the first NSTEP_REC): the whole list first, the record's own steps over it */
-                    uint8_t sv[NTRK], ln;
+                    uint8_t sv[NSAV], ln;
                     pb_mo_t pm;
                     uint32_t e;
                     (void)pb_store_saved(i, sv);
@@ -1512,7 +1514,7 @@ static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, conti
 static uint32_t autosave_sig(void)
 {
     uint32_t h = 2166136261u, i, j;
-    for (i = 0; i < NTRK; i++) {
+    for (i = 0; i < NSAV; i++) {
         const track_t *t = &trk[i];
         for (j = 0; j < P_COUNT; j++) {
             int16_t v = motion_base_value(t, j);
@@ -1549,7 +1551,7 @@ static int autosave_quiet(void)
     uint32_t k, i;
     if (transport_busy() || fm1_in.notes || fm1_in.buttons)
         return 0;
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         for (i = 0; i < NVOICE; i++)
             if (trk[k].v[i].active)
                 return 0;

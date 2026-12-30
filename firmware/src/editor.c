@@ -134,7 +134,7 @@ static uint32_t ed_eng(const track_t *t) { return t->eng_req % NENGINES; }
 #define ED_NV (P_COUNT + G_COUNT)
 /* v4: the parameters of the tracks that are not selected which TRACK_CHANGED follows (the mixer) */
 static const uint8_t ED_TIDS[3] = {P_LEVEL, P_PAN, P_MUTE};
-#define ED_NT (NTRK * 3u)
+#define ED_NT (NSAV * 3u)
 static struct {
     uint8_t on, eng, preset, sel;
     uint8_t v4;                                          /* WATCH bit 1: TRACK_CHANGED pushes too */
@@ -416,7 +416,7 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
     case ED_MOTION:
         return (n == 1u || (n == 2u && (a[1] == 2u || a[1] == 7u || a[1] == 8u)) || (n == 3u && a[1] == 1u && a[2] <= 1u) ||
                 (n == 6u && (a[1] == 3u || a[1] == 5u)) || (n == 4u && a[1] == 4u) || (n == 3u && a[1] == 6u)) &&
-               a[0] < NTRK;
+               a[0] < NSAV;
     case ED_SONG:
         return n && (a[0] == 1u || a[0] == 5u || n == 1u);
     default:
@@ -473,7 +473,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(P_E0);
         for (i = 0; i < NENGINES; i++)
             ed_str(ENGINES[i]->name, 8);
-        ed_b(NTRK);                                       /* v3 */
+        ed_b(NSAV);                                       /* v3 */
         ed_b(CHAIN_ROWS);                                  /* v6 */
         ed_b(0x55); ed_b(1); ed_b(ed_ui_caps());             /* tagged preferences v1: commands 34..38 */
         ed_b(0x4d); ed_b(1); ed_b(64); ed_b(1);   /* motion + chance v1 (64: what it said before 1.2; 41 01 has the real count) */
@@ -487,7 +487,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(0x4C); ed_b(1); ed_b(1);   /* 1.1 parameter locks: MOTION ops 5..7, the kinds after the records */
         ed_b(0x41); ed_b(1); ed_b(MOTION_MAX); ed_b(MOTION_MAX >> 7);   /* 1.2: 128 motion records, MOTION op 8 */
         ed_b(0x54); ed_b(1); ed_b(NUDGE_DIV);   /* 1.2: a step's nudge (1/16 step) after its ratchet; LFO 2, QNTZ */
-        ed_b(0x57); ed_b(1); ed_b(NTRK);   /* 1.2: song sections with a slot per track (SONG ops 4..7) */
+        ed_b(0x57); ed_b(1); ed_b(NSAV);   /* 1.2: song sections with a slot per track (SONG ops 4..7) */
         ed_b(0x56); ed_b(1); ed_b(FM6_NBANK);   /* 1.4.1: FM6's voice bank (cmds 74..77; SLOT 9..40 = B1..B32) */
         ed_b(0x43); ed_b(1); ed_b(ML_N);   /* 1.5: MIDI LEARN's map (cmds 78, 79; editor_learn.c) */
         ed_b(0x4B); ed_b(1); ed_b(NCOND);   /* 1.5.5: a step's condition (1..11) after its nudge */
@@ -779,15 +779,15 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     case ED_PING:
         ed_b(0);
         break;
-    case ED_TRACK:                                         /* [track] -> selected, NTRK, per track: engine, preset, level, mute, armed */
-        if (na >= 1u && a[0] < NTRK && a[0] != song.sel) {
+    case ED_TRACK:                                         /* [track] -> selected, NSAV, per track: engine, preset, level, mute, armed */
+        if (na >= 1u && a[0] < NSAV && a[0] != song.sel) {
             track_select(a[0]);
             if (ed_w.on)
                 ed_shadow();                               /* the editor re-reads it: no RELOAD for this */
         }
         ed_b(song.sel);
-        ed_b(NTRK);
-        for (i = 0; i < NTRK; i++) {
+        ed_b(NSAV);
+        for (i = 0; i < NSAV; i++) {
             ed_b(ed_eng(&trk[i]));
             ed_b(trk[i].preset);
             ed_v(trk[i].p[P_LEVEL]);
@@ -798,7 +798,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     case ED_TRACK_MIX: {                                   /* track [, level v14, mute] -> track, level, mute */
         track_t *t;
         int16_t *lv;
-        if (na < 1u || a[0] >= NTRK)
+        if (na < 1u || a[0] >= NSAV)
             return;
         t = &trk[a[0]];
         lv = &t->p[P_LEVEL];
@@ -815,7 +815,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         break;
     }
     case ED_TRACK_DUMP:                                    /* track -> track, engine, preset, P_COUNT x v14 */
-        if (na < 1u || a[0] >= NTRK)
+        if (na < 1u || a[0] >= NSAV)
             return;
         ed_b(a[0]);
         ed_b(ed_eng(&trk[a[0]]));
@@ -825,7 +825,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         break;
     case ED_TRACK_STEP: {                                  /* track, index [, step] -> track, index, step (as STEP_GET) */
         step_t *st;
-        if (na < 2u || a[0] >= NTRK || a[1] >= NSTEP)
+        if (na < 2u || a[0] >= NSAV || a[1] >= NSTEP)
             return;
         st = &trk[a[0]].step[a[1]];
         if (na >= 10u && !chain_busy())
@@ -839,7 +839,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     }
     case ED_TRACK_PARAM: {                                 /* track, id [, v14] -> track, id, v14 */
         track_t *t;
-        if (na < 2u || a[0] >= NTRK || a[1] >= P_COUNT)
+        if (na < 2u || a[0] >= NSAV || a[1] >= P_COUNT)
             return;
         t = &trk[a[0]];
         d = ed_tdesc(t, a[1]);
@@ -862,7 +862,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         if (!na || a[0] > 7u) return;
         op = a[0] & 3u;
         lanes = a[0] >> 2;
-        w = lanes ? NTRK + 1u : 2u;                     /* the bytes of a row */
+        w = lanes ? NSAV + 1u : 2u;                     /* the bytes of a row */
         if (op == 1u) {
             chain_defaults(&c);
             if (na < 2u || a[1] > CHAIN_ROWS || na != 2u + w * a[1]) rc = 1;
@@ -871,8 +871,8 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
                 for (i = 0; i < c.count; i++) {
                     const uint8_t *r = a + 2u + w * i;
                     if (lanes) {
-                        memcpy(c.row[i].slot, r, NTRK);
-                        c.row[i].repeat = r[NTRK];
+                        memcpy(c.row[i].slot, r, NSAV);
+                        c.row[i].repeat = r[NSAV];
                     } else if (r[0] < 4u)       /* (a row of one slot: all four tracks on it) */
                         c.row[i] = chain_row_of(r[0], r[1]);
                     else
@@ -889,7 +889,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         for (i = 0; i < chain_config.count; i++) {
             const chain_row_t *r = &chain_config.row[i];
             if (lanes)
-                for (k = 0; k < NTRK; k++) ed_b(CH_SLOT(r->slot[k]));      /* (1.6: the sequences chosen stay on the device) */
+                for (k = 0; k < NSAV; k++) ed_b(CH_SLOT(r->slot[k]));      /* (1.6: the sequences chosen stay on the device) */
             else                                         /* v6: the clock track's slot (every track "-": A) */
                 ed_b(CH_SLOT(r->slot[chain_clock(r)]) < 4u ? CH_SLOT(r->slot[chain_clock(r)]) : 0u);
             ed_b(r->repeat);

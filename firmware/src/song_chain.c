@@ -15,9 +15,9 @@
  * released (seq_release, as at every section) and its automation goes back to the sound's own values (motion_restore);
  * no step, automation or lock of any slot plays there. Live keys and the arp still play it (the sound stays). */
 typedef struct {
-    step_t step[NTRK][NSTEP];
-    int16_t timing[NTRK][4];
-    uint8_t qnt[NTRK];                       /* each track's QUANTIZE (P_SQNT) as saved */
+    step_t step[NSAV][NSTEP];
+    int16_t timing[NSAV][4];
+    uint8_t qnt[NSAV];                       /* each track's QUANTIZE (P_SQNT) as saved */
     motion_store_t motion;
 } chain_pattern_t;
 static chain_config_t chain_config __attribute__((unused));
@@ -34,12 +34,12 @@ static chain_alt_t chain_alt[CHAIN_ALT] __attribute__((section(".pool")));
 static struct {
     chain_pattern_t source[4];
     chain_config_t config;
-    int16_t timing[NTRK][4];                 /* the editable LEN DIV SWING GATE and QUANTIZE, back on STOP */
-    uint8_t qnt[NTRK];
+    int16_t timing[NSAV][4];                 /* the editable LEN DIV SWING GATE and QUANTIZE, back on STOP */
+    uint8_t qnt[NSAV];
     volatile uint8_t armed, running, row, remaining;
-    uint8_t lane[NTRK];                      /* the slot each track plays in this section, CHAIN_SILENT none */
-    uint8_t alt[NTRK];                       /* 1.6: its source in chain_alt when the lane chose a sequence, CHAIN_NOALT: the slot's */
-    uint8_t src[CHAIN_ROWS][NTRK];           /* each section's lanes' sources (chain_prepare): a slot 0..3, CHAIN_SILENT, 8 + chain_alt's */
+    uint8_t lane[NSAV];                      /* the slot each track plays in this section, CHAIN_SILENT none */
+    uint8_t alt[NSAV];                       /* 1.6: its source in chain_alt when the lane chose a sequence, CHAIN_NOALT: the slot's */
+    uint8_t src[CHAIN_ROWS][NSAV];           /* each section's lanes' sources (chain_prepare): a slot 0..3, CHAIN_SILENT, 8 + chain_alt's */
     uint8_t clk;                             /* the track whose loop counts the section (chain_clock) */
     uint8_t rec;
     uint32_t carry;
@@ -75,7 +75,7 @@ static int chain_valid(const chain_config_t *c)
     if (c->count > CHAIN_ROWS)
         return 0;
     for (i = 0; i < c->count; i++) {
-        for (k = 0; k < NTRK; k++)
+        for (k = 0; k < NSAV; k++)
             if (CH_SLOT(c->row[i].slot[k]) > CHAIN_SILENT || CH_SEQ(c->row[i].slot[k]) > 8u)
                 return 0;
         if (!c->row[i].repeat || c->row[i].repeat > 16u)
@@ -103,7 +103,7 @@ static int chain_from_v9(chain_config_t *c, const chain_v9_t *o)
 static uint32_t chain_clock(const chain_row_t *r)
 {
     uint32_t k;
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         if (CH_SLOT(r->slot[k]) < CHAIN_SILENT)
             return k;
     return 0;
@@ -113,8 +113,8 @@ static int chain_owns(uint32_t id) { return (id >= P_SLEN && id <= P_SGATE) || i
 static const step_t *seq_steps(const track_t *t)
 {
     uint32_t k = (uint32_t)(t - trk), s;
-    if (!chain.running)
-        return t->step;
+    if (!chain.running || k >= NSAV)
+        return t->step;                                  /* (a song holds tracks 1..4) */
     s = chain.lane[k];
     if (s < 4u && chain.alt[k] != CHAIN_NOALT)
         return chain_alt[chain.alt[k]].step;
@@ -127,7 +127,7 @@ static __attribute__((noinline)) void chain_apply(void)
     uint32_t i;
     const chain_row_t *r = &chain.config.row[chain.row];
     chain.clk = (uint8_t)chain_clock(r);
-    for (i = 0; i < NTRK; i++) {
+    for (i = 0; i < NSAV; i++) {
         track_t *t = &trk[i];
         uint32_t s = CH_SLOT(r->slot[i]), a = chain.src[chain.row][i];
         chain.lane[i] = (uint8_t)(s < 4u ? s : CHAIN_SILENT);
@@ -156,7 +156,7 @@ static void chain_start(void)
         return;
     chain.rec = song.rec;
     song.rec = 0;
-    for (i = 0; i < NTRK; i++) {
+    for (i = 0; i < NSAV; i++) {
         memcpy(chain.timing[i], &trk[i].p[P_SLEN], sizeof chain.timing[i]);
         chain.qnt[i] = (uint8_t)trk[i].p[P_SQNT];
     }
@@ -173,7 +173,7 @@ static void chain_stop(void)
     chain.armed = 0;
     if (!chain.running)
         return;
-    for (i = 0; i < NTRK; i++) {
+    for (i = 0; i < NSAV; i++) {
         memcpy(&trk[i].p[P_SLEN], chain.timing[i], sizeof chain.timing[i]);
         trk[i].p[P_SQNT] = chain.qnt[i];
     }
@@ -182,7 +182,7 @@ static void chain_stop(void)
 }
 static void chain_tick(uint32_t n)
 {
-    const track_t *t = &trk[chain.clk % NTRK];
+    const track_t *t = &trk[chain.clk % NSAV];
     uint32_t length;
     if (!chain.running || t->seq_pos >= 0x7FFFFFFFu || t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return;

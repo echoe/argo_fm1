@@ -108,7 +108,7 @@ static int page_cycle(void)
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && !detail_on();
     press(B_SEQ); frames(320);
-    ok &= str_eq(cur_page()->title, "SEQUENCE") && !detail_on();                /* (1.6) */
+    ok &= str_eq(cur_page()->title, "SEQ 1") && !detail_on();                /* (1.6) */
     press(B_SEQ); frames(320);
     ok &= str_eq(cur_page()->title, "STEP") && !detail_on();
     bad += check("SEQ: STEP -> DETAIL (the same cursor) -> DETAIL 2 -> AUTOMATION -> SEQUENCE (1.6) -> STEP", ok);

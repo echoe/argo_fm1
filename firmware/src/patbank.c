@@ -15,7 +15,8 @@
  * of the old format is converted in place, object by object, by pb_store_convert (patbank_store.c). */
 #if FELUCCA_PATBANK
 #define PB_N 8u                          /* sequences per track */
-#define PB_NSEQ (NTRK * PB_N)
+#define PB_NSEQ (NSAV * PB_N)            /* the sequences a store holds: tracks 1..4 */
+#define PB_RSEQ (NTRK * PB_N)            /* .. and in RAM: tracks 5, 6 too (not saved) */
 #define PB_STEP_B 9u                     /* a step packed: project.c proj_pack's nine bytes */
 #define PB_PAT_B (NSTEP * PB_STEP_B)
 #define PB_OLD_PAT_B (NSTEP_REC * PB_STEP_B)   /* a sequence of the old formats (1..3) and a project record: 64 steps */
@@ -39,8 +40,8 @@ static void pb_ev_from(pb_ev_t *d, const motion_event_t *e) { d->step = (uint8_t
 static void pb_ev_to(motion_event_t *e, uint32_t t, const pb_ev_t *s) { e->place = MO_PLACE(t, s->step); e->param = s->param; e->value = s->value; }
 
 static uint8_t pb_cur[NTRK];             /* the sequence each track plays, 0..7 */
-static uint8_t pb_len[PB_NSEQ];          /* LEN of each (the playing one's is the track's P_SLEN) */
-static pb_mo_t pb_mo[PB_NSEQ] __attribute__((section(".pool")));   /* (the playing sequence's: motion) */
+static uint8_t pb_len[PB_RSEQ];          /* LEN of each (the playing one's is the track's P_SLEN) */
+static pb_mo_t pb_mo[PB_RSEQ] __attribute__((section(".pool")));   /* (the playing sequence's: motion) */
 static uint8_t pb_next[NTRK];            /* a switch waiting for the end of the sequence playing: the slot + 1, 0 none (SEQ SWITCH END) */
 static uint8_t pb_last[NTRK];            /* the step each track was on when pb_due last looked */
 static uint8_t pb_fired[NTRK];           /* a switch happened on this pass's last step: not again until the pass is under way */
@@ -238,7 +239,7 @@ static uint32_t pb_seq_get(uint8_t *pat, const uint8_t *d, uint32_t avail)
 #define PB_ARENA_B 7168u
 #endif
 static uint8_t pb_arena[PB_ARENA_B] __attribute__((section(".pool")));
-static uint16_t pb_asz[PB_NSEQ];         /* the size of q's list in the arena, 0: nothing in it (an empty sequence) */
+static uint16_t pb_asz[PB_RSEQ];         /* the size of q's list in the arena, 0: nothing in it (an empty sequence) */
 static void pb_amove(uint8_t *dst, const uint8_t *src, uint32_t n)   /* (the firmware's libc has no memmove: forward or backward by where it goes) */
 {
     uint32_t i;
@@ -256,7 +257,7 @@ static uint32_t pb_aoff(uint32_t q)
         o += pb_asz[i];
     return o;
 }
-static uint32_t pb_aused(void) { return pb_aoff(PB_NSEQ); }
+static uint32_t pb_aused(void) { return pb_aoff(PB_RSEQ); }
 /* sequence q of the arena -> pat (dense) */
 static void pb_mget(uint32_t q, uint8_t *pat)
 {
@@ -337,7 +338,7 @@ static void pb_clear_all(void)
     memset(pb_cmask, 0, sizeof pb_cmask);
     memset(pb_fired, 0, sizeof pb_fired);
     memset(pb_last, 0, sizeof pb_last);
-    for (q = 0; q < PB_NSEQ; q++)
+    for (q = 0; q < PB_RSEQ; q++)
         pb_len[q] = (uint8_t)TP[P_SLEN].def;
     pb_ready = 1;
 }
@@ -354,7 +355,7 @@ static void pb_sync(uint32_t t)
     h = pb_hash_pat(b);
     if (h != pb_phash[t]) {                             /* (the playing sequence is the track's: only that it changed is kept) */
         pb_phash[t] = h;
-        pb_dirty |= (uint8_t)(1u << (q / PB_N));
+        pb_dirty |= (uint8_t)(t < NSAV ? 1u << (q / PB_N) : 1u << PB_META_O);
         pb_gen++;
     }
     if (pb_len[q] != (uint8_t)trk[t].p[P_SLEN]) {
@@ -366,7 +367,7 @@ static void pb_sync(uint32_t t)
 static void pb_sync_all(void)
 {
     uint32_t t;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         pb_sync(t);
 }
 
@@ -449,7 +450,7 @@ static int pb_select(uint32_t t, uint32_t slot)
     pb_rehash(t);
     pb_cur[t] = (uint8_t)slot;
     pb_next[t] = 0;
-    pb_dirty |= (uint8_t)(1u << t | 1u << PB_META_O);
+    pb_dirty |= (uint8_t)((t < NSAV ? 1u << t : 0u) | 1u << PB_META_O);
     pb_gen++;
     return 0;
 }
@@ -470,7 +471,6 @@ static int pb_chained(uint32_t t, uint32_t slot) { return slot < PB_N && ((pb_cm
 static void pb_chain_set(uint32_t t, uint32_t slot, int on)   /* chain (or not) sequence slot of track t */
 {
     uint8_t m;
-    t %= NTRK;
     pb_need();
     if (slot >= PB_N)
         return;
@@ -506,7 +506,6 @@ static uint32_t pb_target(uint32_t t)
 static int pb_request(uint32_t t, uint32_t s)
 {
     int rc;
-    t %= NTRK;
     pb_need();
     if (s == pb_cur[t]) {
         pb_next[t] = 0;
@@ -562,7 +561,7 @@ static void pb_reset_to_live(void)
     gen_defaults();                                      /* (the ARP's GEN knobs: the store's, if it has them, come after) */
     cpk_defaults();                                      /* (CHRD PLAY's chord packs, the same) */
     memset(play_lat, 0, sizeof play_lat);
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         pb_sync(t);
     pb_dirty = PB_ALLOBJ;
     pb_gen++;

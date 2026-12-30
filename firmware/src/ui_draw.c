@@ -293,7 +293,7 @@ static int head_slot(char *b)
 {
     uint32_t k = song.sel % NTRK, s;
     b[1] = b[2] = 0;
-    if (chain.running) {
+    if (chain.running && k < NSAV) {
         s = chain.lane[k];
         b[0] = s < 4u ? (char)('A' + s) : '-';
         return 1;
@@ -872,7 +872,7 @@ static int preset_hint(char *b, uint32_t *on)
     if (pg->graph == GR_SONG) {
         uint32_t used = ui.song_row < chain_config.count && ui.song_row < CHAIN_ROWS, v = 0xFFu;
         if (used)
-            v = chain_config.row[ui.song_row].slot[ui.song_trk % NTRK];
+            v = chain_config.row[ui.song_row].slot[ui.song_trk % NSAV];
         *on = used && CH_SLOT(v) < 4u;
         if (!*on)
             str_cpy(b, "SEQ", 4);
@@ -1068,7 +1068,7 @@ static void draw_columns(void)
         return;
     }
     if (cur_page()->graph == GR_SONG) {             /* SECTION, TRACK, its PAT (A..D, -), REPS (the section's) */
-        uint32_t row = ui.song_row < CHAIN_ROWS ? ui.song_row : CHAIN_ROWS - 1u, k = ui.song_trk % NTRK, sl;
+        uint32_t row = ui.song_row < CHAIN_ROWS ? ui.song_row : CHAIN_ROWS - 1u, k = ui.song_trk % NSAV, sl;
         char sq[3];
         int used = row < chain_config.count;
         fmt_int(val, (int32_t)row + 1);
@@ -1199,23 +1199,30 @@ static void draw_columns(void)
         draw_column(3, "SPEED", sv, "ms", VAL(3u), (int32_t)CPK_SPEED(&cpk) * 1000 / (int32_t)CPK_STRUM_MAX, ICON_RATE);
         return;
     }
-    if (cur_page()->graph == GR_GENS) {                /* ARP > GEN: DENS, CHORD, EVOLVE and STYLE of the selected track */
-        static const char *const GL[GS_N] = {"DENS", "CHORD", "EVOLVE", "STYLE"};
-        static const uint8_t GI[GS_N] = {ICON_PROB, ICON_MIX, ICON_LOOP, ICON_ALGORITHM};
+    if (cur_page()->graph == GR_GENS) {                /* ARP > GEN and GEN 2, of the selected track */
+        static const char *const GL[GS_N] = {"DENS", "CHORD", "EVOLVE", "STYLE", "", "SHAPE"};
+        static const uint8_t GI[GS_N] = {ICON_PROB, ICON_MIX, ICON_LOOP, ICON_ALGORITHM, ICON_ALGORITHM, ICON_MIX};
         uint32_t t = song.sel % NTRK;
-        char gv[GS_N][8];
-        for (c = 0; c < GS_N; c++) {
-            uint32_t v = gen_set[t][c];
-            if (c == GS_ALGO) {                          /* the style's name, the bar its place in the list */
-                str_cpy(gv[c], GEN_STYLE_NAME[gen_style_of(t)], sizeof gv[c]);
-                draw_column(c, GL[c], gv[c], "", VAL(c), (int32_t)gen_style_of(t) * 1000 / (int32_t)(GEN_STYLES - 1u), GI[c]);
-            } else if (c == GS_CHORD && !v) {
+        char gv[4][8];
+        for (c = 0; c < 4u; c++) {
+            uint32_t f = cur_page()->id[c], v;
+            const char *unit = "";
+            int32_t bar;
+            if (f >= GS_N)
+                continue;                                /* (an empty column) */
+            v = f == GS_SHAPE ? gen_shape(t) : gen_set[t][f];
+            if (f == GS_ALGO) {
+                str_cpy(gv[c], gen_style_name(gen_style_of(t)), sizeof gv[c]);
+                bar = (int32_t)gen_style_of(t) * 1000 / (int32_t)(GEN_ALL - 1u);
+            } else if (f == GS_CHORD && !v) {
                 str_cpy(gv[c], "OFF", sizeof gv[c]);
-                draw_column(c, GL[c], gv[c], "", VAL(c), 0, GI[c]);
+                bar = 0;
             } else {
                 fmt_int(gv[c], (int32_t)(v * 100u / 127u));
-                draw_column(c, GL[c], gv[c], "%", VAL(c), (int32_t)v * 1000 / 127, GI[c]);
+                unit = "%";
+                bar = (int32_t)v * 1000 / 127;
             }
+            draw_column(c, GL[f], gv[c], unit, VAL(c), bar, GI[f]);
         }
         return;
     }
@@ -1223,12 +1230,15 @@ static void draw_columns(void)
 #if FELUCCA_PATBANK
     if (cur_page()->graph == GR_SEQS) {                /* SEQUENCE: the sequence (1..8) each track plays, KNOB 1..4 */
         char lb[3] = {'T', '1', 0}, sq[2] = {'1', 0}, cn[3] = {'x', '1', 0};   /* (cn: the chain's length) */
-        for (c = 0; c < NTRK; c++) {
-            lb[1] = (char)('1' + c);
-            sq[0] = (char)('1' + pb_target(c));                 /* (a waiting switch: the one it waits for, "NEXT") */
-            cn[1] = (char)('0' + pb_chain_count(c));
-            draw_column(c, lb, sq, pb_next[c] ? "NEXT" : pb_chain_count(c) ? cn : "/8", c == song.sel ? T_ACCENT : VAL(c),
-                        (int32_t)pb_target(c) * 1000 / 7, ICON_X_PATTERN);
+        for (c = 0; c < 4u; c++) {
+            uint32_t t = cur_page()->id[c];
+            if (t >= NTRK)
+                continue;                                /* (SEQ 2: two tracks) */
+            lb[1] = (char)('1' + t);
+            sq[0] = (char)('1' + pb_target(t));                 /* (a waiting switch: the one it waits for, "NEXT") */
+            cn[1] = (char)('0' + pb_chain_count(t));
+            draw_column(c, lb, sq, pb_next[t] ? "NEXT" : pb_chain_count(t) ? cn : "/8", t == song.sel ? T_ACCENT : VAL(c),
+                        (int32_t)pb_target(t) * 1000 / 7, ICON_X_PATTERN);
         }
         return;
     }
@@ -1639,12 +1649,12 @@ static void confirm_text(char *a, char *b)
         if (k < chain_config.count) {
             const chain_row_t *r = &chain_config.row[k];
             uint32_t j;
-            for (j = 0; j < NTRK; j++) {
+            for (j = 0; j < NSAV; j++) {
                 b[2 * j] = r->slot[j] < CHAIN_SILENT ? (char)('A' + r->slot[j]) : '-';
                 b[2 * j + 1] = ' ';
             }
-            b[2 * NTRK] = 'X';
-            fmt_int(b + 2 * NTRK + 1, r->repeat);
+            b[2 * NSAV] = 'X';
+            fmt_int(b + 2 * NSAV + 1, r->repeat);
         }
         break;
     case CF_CLEAR_SONG:

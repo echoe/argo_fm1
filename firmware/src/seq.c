@@ -341,13 +341,17 @@ static gen_t gen[NTRK];
  * UI steps it a whole style at a time (ui_input.c gen_edit), and picking one loads that style's DENS, CHORD and EVOLVE. The
  * byte keeps the old ALGO's marks: 42 / 84 / 127 are POWER (the fifths), BOUNCE and DRUMS, as they were, so a stored bank
  * still plays what it did. */
-enum { GS_DENS, GS_CHORD, GS_EVOLVE, GS_ALGO, GS_N };
+/* GS_TSTY.. (GEN's Tessera styles  are kept after the sequences of each track's object (patbank_store.c):
+ * 0 in each is the default, so an older bank loads as it was */
+enum { GS_DENS, GS_CHORD, GS_EVOLVE, GS_ALGO, GS_TSTY, GS_SHAPE, GS_N };
+#define GS_HDR 4u                                        /* the knobs kept in the object's header */
 static uint8_t gen_set[NTRK][GS_N] = {{64, 0, 24, 0}, {64, 0, 24, 0}, {64, 0, 24, 0}, {64, 0, 24, 0}};
 static void gen_defaults(void)
 {
     uint32_t t;
     for (t = 0; t < NTRK; t++) {
-        gen_set[t][GS_DENS] = 64; gen_set[t][GS_CHORD] = 0; gen_set[t][GS_EVOLVE] = 24; gen_set[t][GS_ALGO] = 0;
+        memset(gen_set[t], 0, sizeof gen_set[t]);
+        gen_set[t][GS_DENS] = 64; gen_set[t][GS_EVOLVE] = 24;
     }
 }
 
@@ -404,24 +408,56 @@ static const gen_style_t GSTYLE[GEN_STYLES] = {
     {RH_META, AL_DRUM,    0, 0,  0,  0, VL_DOWN,  64, 100,  0,  8},   /* DRUMS:  root and octave, strong and soft */
 };
 static const char *const GEN_STYLE_NAME[GEN_STYLES] = {"FREE", "DRIFT", "POWER", "ACID", "EUCLID", "BOUNCE", "MOTIF", "DRUMS"};
+/* Tessera's generators (gen_tess.c), the styles after Argo's eight, (append only) */
+enum { TG_TURING, TG_EUCLID, TG_MARKOV, TG_MORPH, TG_ATLAS, TG_BOUNCE, TG_FALL, TG_AWAKE, TG_POLY, TG_QUAD, TG_STARS,
+       TG_SERIES, TG_CHORDS, TG_CELLS, TG_GROW, TG_N };
+#define GEN_ALL (GEN_STYLES + (uint32_t)TG_N)
+static const char *const TG_NAME[TG_N] = {"TURING", "EUC-SEQ", "MARKOV", "MORPH", "ATLAS", "BALLS", "FALL", "AWAKE", "POLY",
+                                          "QUAD", "STARS", "SERIES", "CHORDS", "CELLS", "GROW"};
+static const uint8_t TG_DEF[TG_N][3] = {                 /* DENS, CHORD, EVOLVE a style starts from */
+    {127, 0, 8}, {56, 0, 16}, {96, 0, 16}, {127, 0, 16}, {56, 0, 12}, {127, 0, 8}, {127, 0, 8}, {110, 0, 12},
+    {127, 0, 8}, {127, 0, 12}, {70, 0, 16}, {127, 0, 8}, {48, 48, 8}, {38, 0, 8}, {127, 0, 8}};
+/* the Tessera generator a track's lane A plays (TG_* + 1), 0: an Argo style */
+static uint32_t gen_tess_of(uint32_t trk)
+{
+    uint32_t v = gen_set[trk % NTRK][GS_TSTY];
+    return v <= TG_N ? v : 0u;
+}
+static uint32_t gen_shape(uint32_t trk) { return (gen_set[trk % NTRK][GS_SHAPE] + 64u) & 127u; }   /* stored 0: the middle */
 static uint32_t gen_style_of(uint32_t trk)
 {
+    if (gen_tess_of(trk))
+        return GEN_STYLES - 1u + gen_tess_of(trk);
     uint32_t v = (uint32_t)gen_set[trk % NTRK][GS_ALGO] >> 4;
     return v < GEN_STYLES ? v : GEN_STYLES - 1u;
 }
-static const gen_style_t *gen_style(const track_t *t) { return &GSTYLE[gen_style_of(trk_index(t))]; }
+static const gen_style_t *gen_style(const track_t *t)
+{
+    uint32_t s = gen_style_of(trk_index(t));
+    return &GSTYLE[s < GEN_STYLES ? s : 0u];
+}
+static const char *gen_style_name(uint32_t s) { return s < GEN_STYLES ? GEN_STYLE_NAME[s] : TG_NAME[(s - GEN_STYLES) % TG_N]; }
 /* style s is picked on track trk: the knobs it starts from, and the pattern made again in it (the UI's, ui_input.c gen_edit) */
 static void gen_style_pick(uint32_t trk, uint32_t s)
 {
     const gen_style_t *st;
-    s = s < GEN_STYLES ? s : GEN_STYLES - 1u;
-    st = &GSTYLE[s];
+    s = s < GEN_ALL ? s : GEN_ALL - 1u;
     trk %= NTRK;
+    gen[trk].ready = 0;
+    if (s >= GEN_STYLES) {
+        uint32_t k = s - GEN_STYLES;
+        gen_set[trk][GS_TSTY] = (uint8_t)(k + 1u);
+        gen_set[trk][GS_DENS] = TG_DEF[k][0];
+        gen_set[trk][GS_CHORD] = TG_DEF[k][1];
+        gen_set[trk][GS_EVOLVE] = TG_DEF[k][2];
+        return;
+    }
+    st = &GSTYLE[s];
+    gen_set[trk][GS_TSTY] = 0;
     gen_set[trk][GS_ALGO] = (uint8_t)(s << 4);
     gen_set[trk][GS_DENS] = st->dens;
     gen_set[trk][GS_CHORD] = st->chord;
     gen_set[trk][GS_EVOLVE] = st->evolve;
-    gen[trk].ready = 0;
 }
 static void gen_fill(const track_t *t, gen_t *g)
 {
@@ -570,21 +606,20 @@ static uint32_t gen_chord(const gen_t *g, uint32_t i, uint32_t c, uint8_t *off)
         off[n++] = SH[lvl][v][k];
     return n;
 }
-/* an arp step of GEN (period: its length, as arp_fire's) */
-static __attribute__((noinline)) void gen_fire(track_t *t, uint32_t period)
+/* the arp's steps in a beat, for steps of `period` samples */
+static uint32_t beat_steps(uint32_t period)
+{
+    uint32_t b = 4u * div_samples(2);
+    return period ? (b + period / 2u) / period : 4u;
+}
+#include "gen_tess.c"
+/* step i of an Argo style */
+static __attribute__((noinline)) void gen_fire_argo(track_t *t, uint32_t i, uint32_t period)
 {
     uint8_t iv[12], off[3];
     gen_t *g = &gen[trk_index(t)];
     const gen_style_t *st = gen_style(t);
-    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, (int32_t)GEN_N), i, n, r, d, k, nt, vel, nc;
-    t->arp_idx++;
-    if (t->arp_note)
-        arp_off(t);
-    if (!g->ready)
-        gen_fill(t, g);
-    i = t->arp_idx % len;
-    if (!i && t->arp_idx)
-        gen_evolve(t, g, len);                           /* (a loop ended) */
+    uint32_t n, r, d, k, nt, vel, nc;
     if (g->thr[i] >= gen_set[trk_index(t)][GS_DENS] || (uint32_t)(rng() & 127u) > (uint32_t)t->p[P_APROB])
         return;                                          /* a rest */
     n = gen_scale(t, iv);
@@ -606,6 +641,44 @@ static __attribute__((noinline)) void gen_fire(track_t *t, uint32_t period)
             rec_note(t, nt, vel);
         trk_note_on(t, nt, vel);
     }
+}
+
+/* an arp step of GEN (period: its length, as arp_fire's) */
+static __attribute__((noinline)) void gen_fire(track_t *t, uint32_t period)
+{
+    uint32_t tr = trk_index(t), len = (uint32_t)clamp(t->p[P_SLEN], 1, (int32_t)GEN_N), i, a = gen_tess_of(tr), k;
+    gen_t *g = &gen[tr];
+    t->arp_idx++;
+    if (!t->arp_idx)
+        tg_hold[tr] = 0;
+    if (tg_hold[tr] && a == TG_CHORDS + 1u)
+        tg_hold[tr]--;
+    else {
+        tg_hold[tr] = 0;
+        if (t->arp_note)
+            arp_off(t);
+    }
+    if (!g->ready) {
+        gen_fill(t, g);
+        tg[tr].kind = 0;                              /* (made again at its next step) */
+        if (a)
+            for (k = 0; k < GEN_N; k++)
+                g->thr[k] = g->cthr[k] = 127;            /* (the picture: what has played) */
+    }
+    if (!t->arp_idx) {
+        tg_restart(&tg[tr]);
+    }
+    i = t->arp_idx % len;
+    if (!i && t->arp_idx) {                              /* (a loop ended) */
+        if (a)
+            tg_evolve(&tg[tr], gen_set[tr][GS_EVOLVE]);
+        else
+            gen_evolve(t, g, len);
+    }
+    if (a)
+        tg_fire_a(t, g, a - 1u, i, period);
+    else
+        gen_fire_argo(t, i, period);
 }
 
 /* the place in the note list (len notes) the step arp_idx plays (not inlined, as arp_chord); UP+8 adds its note */
@@ -1461,7 +1534,10 @@ static __attribute__((noinline)) uint32_t seq_time(track_t *t, uint32_t idx, uin
 /* the automation a track plays: its slot's while a song plays (song_chain.c lanes; 0: a silent lane, none) */
 static const motion_store_t *chain_motion(const track_t *t)
 {
-    uint32_t s = chain.lane[trk_index(t)];
+    uint32_t s;
+    if (trk_index(t) >= NSAV)
+        return &motion;                                  /* (not in a song) */
+    s = chain.lane[trk_index(t)];
     if (chain.running && s < 4u && chain.alt[trk_index(t)] != CHAIN_NOALT)
         return &chain_alt[chain.alt[trk_index(t)]].motion;
     return !chain.running ? &motion : s < 4u ? &chain.source[s].motion : 0;

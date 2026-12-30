@@ -538,7 +538,7 @@ static void song_bands(void)
         if (b->y1 <= py || b->y0 >= py + (int32_t)H_GRAPH) continue;   /* (the header, the cards, the footer) */
         nsong_txt++;
         if ((b->flags & 4u) && strcmp(b->s, "icon")) continue;          /* (a keycap: with its hint's words) */
-        for (k = 0; k < NTRK; k++)                    /* in one lane, or (+ ADD's, centred on the four) the lanes' */
+        for (k = 0; k < NSAV; k++)                    /* in one lane, or (+ ADD's, centred on the four) the lanes' */
             lane |= b->y0 >= py + SG_LY(k) && b->y1 <= py + SG_LY(k) + SG_LH;
         lane |= !strcmp(b->s, "+") && b->y0 >= py + SG_Y && b->y1 <= py + SG_Y + SG_H;
         if (lane && b->x0 >= SG_TX && b->x1 <= SG_X0 + SG_W) continue;

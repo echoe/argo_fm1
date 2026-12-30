@@ -35,7 +35,7 @@ static int ed_learn_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         ch = !rc;
     } else if (n == 2u && a[0] == 1u) {                /* 1, cc: its entry cleared */
         rc = 0;
-        ch = (uint32_t)ml_drop(a[1], NTRK, P_COUNT);
+        ch = (uint32_t)ml_drop(a[1], NSAV, P_COUNT);
     } else if (n == 1u && a[0] == 2u) {                /* 2: all cleared (as MENU > MIDI > LEARN CLEAR) */
         rc = 0;
         ch = (uint32_t)ml_clear_all();

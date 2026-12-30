@@ -1399,6 +1399,9 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
     uint32_t k = (uint32_t)(t - trk) % NTRK;
     ins_t *s = &ins[k];
     int32_t ty = clamp(t->p[P_ITYPE], 0, IT_N - 1), tw;
+    int16_t *ib = sl_buf[FELUCCA_SLICER ? k : 0];
+    if (!FELUCCA_SLICER && (ty == IT_GRAIN || ty == IT_COMB))
+        ty = 0;                                         /* (they need a buffer a track) */
     if (s->type != ty && !s->w)                         /* faded out: the new type from rest */
         s->type = (uint8_t)ty;
     tw = s->type == ty && ty && !(ty == IT_COMB && sl_lent) ? ins_mixq(t->p[P_IMIX]) : 0;   /* (COMB: not while perform.c has the buffer) */
@@ -1413,13 +1416,13 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
         if (ty == IT_COMB) {                            /* (the buffer holds STUT's or GRAIN's last sound) */
             uint32_t j;
             for (j = 0; j < CL_LEN; j++)
-                sl_buf[k][j] = 0;
+                ib[j] = 0;
         }
     }
     if (s->type == IT_GRAIN)
-        ins_grain(s, t, sl_buf[k], b, n, tw);
+        ins_grain(s, t, ib, b, n, tw);
     else if (s->type == IT_COMB)
-        ins_comb(s, t, sl_buf[k], b, n, tw);
+        ins_comb(s, t, ib, b, n, tw);
     else if (s->type == IT_TAPE)
         ins_tape(s, t, b, n, tw);
     else if (s->type == IT_OTT)

@@ -78,8 +78,10 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"DETAIL", "[PRESETS]STEP[K1]CHANCE, 1:4, FILL"},   /* (1.5.5: the conditions past 100 %) */
     {"DETAIL 2", "[K1]PRESET[K2]ACC[K3]SLD[K4]LEN"},
     {"AUTOMATION", "[K1]ROW[OCT+]DO[EDIT]DELETE"},
-    {"SEQUENCE", "[K1-4]TRACKS[PRESETS]CHAIN"},
+    {"SEQ 1", "[K1-4]TRACKS[PRESETS]CHAIN"},
+    {"SEQ 2", "[K1-4]TRACKS[PRESETS]CHAIN"},
     {"GEN", "[K1]DENS[K2]CHORD[K3]EVOLVE[K4]STYLE"},
+    {"GEN 2", "[K1]SHAPE[ARP]ARP"},
     {"CHORDS", "[K1-4]PACK KEY ACT SPD[PRESETS]LATCH"},
     {"MIXER", "[K4]MUTE[ALGO]TRACK[HOME]CLOCK"},
     {"CLOCK", "[SELECT]TEMPO[GLO]HOLD: TAP"},

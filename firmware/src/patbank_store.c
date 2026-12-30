@@ -23,8 +23,8 @@
  * pb_store_save of an old store writes it whole (the music being saved is the whole store). The GEN knobs of the tracks not
  * yet converted are lost if the power is cut during a conversion (the defaults come back); nothing else is. */
 #if FELUCCA_PATBANK && FELUCCA_FLASH
-#define PB_META_FIX (PB_HDR + NTRK + PB_NSEQ + 2u * PB_NSEQ)
-#define PB_OLD_META_FIX (PB_HDR + 2u * PB_OLD_PAT_B + NTRK + PB_NSEQ + 2u * PB_NSEQ)
+#define PB_META_FIX (PB_HDR + NSAV + PB_NSEQ + 2u * PB_NSEQ)
+#define PB_OLD_META_FIX (PB_HDR + 2u * PB_OLD_PAT_B + NSAV + PB_NSEQ + 2u * PB_NSEQ)
 #define PB_CPK_B ((1u + CPK_USER) * (uint32_t)sizeof(cpack_t))   /* the chord packs (chord.c), after the records */
 #define PB_REC_B 3u                              /* an automation record on flash: place (track << 6 | step), id, value (as the project record's) */
 #define PB_UX_HDR 6u                             /* 1.9, the sections after the chord packs: 'U', 'X', 1, 0, the count (2 bytes), then per record 4 bytes: */
@@ -33,7 +33,7 @@
  * it, and a backup noticing proj_wire_gen knows it was reused. It is not kept a 3.8 KB buffer of its own: the pool is full */
 #define pb_wire (proj_wire_u.raw)
 _Static_assert(sizeof proj_wire_u.raw >= PB_OBJ_MAX, "the sequence bank objects fit the project staging RAM");
-_Static_assert(GS_N <= 4u && NTRK <= 4u, "the four bytes of an object's header");
+_Static_assert(GS_HDR <= 4u && NSAV <= 4u, "the four bytes of an object's header");
 _Static_assert(PB_BM <= 16u, "a bitmap is at most 16 bytes");
 #define PB_WIRE_USE() (proj_wire_gen++)
 
@@ -79,11 +79,22 @@ static uint32_t pb_meta_bytes(void)              /* the meta object as pb_build 
 static int pb_meta_ok(void) { return pb_meta_bytes() <= PB_OBJ_MAX; }
 
 /* ---- objects ---- */
+#define PB_G2_B (2u + GS_N - GS_HDR)         /* "G3" and GEN's Tessera / generated track settings, after the sequences (only if set) */
+static int pb_g2_used(uint32_t t)
+{
+    uint32_t k;
+    for (k = GS_HDR; k < GS_N; k++)
+        if (gen_set[t][k])
+            return 1;
+    return 0;
+}
 static uint32_t pb_track_size(uint32_t t)
 {
     uint32_t k, n = PB_HDR;
     for (k = 0; k < PB_N; k++)
         n += pb_list_size(t, k);
+    if (pb_g2_used(t))
+        n += PB_G2_B;
     return n;
 }
 
@@ -99,7 +110,7 @@ static uint32_t pb_use_pct(void)
         gen = pb_gen;
         au = a;
         worst = (a * 100u + PB_ARENA_B - 1u) / PB_ARENA_B;
-        for (t = 0; t < NTRK; t++) {
+        for (t = 0; t < NSAV; t++) {
             uint32_t n = pb_track_size(t), p;
             p = n > empty ? ((n - empty) * 100u + (PB_OBJ_MAX - empty) - 1u) / (PB_OBJ_MAX - empty) : 0u;
             if (p > worst)
@@ -127,16 +138,21 @@ static uint32_t pb_build(uint32_t o)
     PB_WIRE_USE();
     uint32_t pos = PB_HDR, q, k;
     pb_head(o);
-    if (o < NTRK) {
-        for (k = 0; k < GS_N; k++)                      /* GEN's knobs of the track */
+    if (o < NSAV) {
+        for (k = 0; k < GS_HDR; k++)                    /* GEN's knobs of the track */
             pb_wire[4u + k] = gen_set[o][k];
         for (k = 0; k < PB_N; k++)
             pos += pb_list_put(pb_wire + pos, o, k);
+        if (pb_g2_used(o) && pos + PB_G2_B <= PB_OBJ_MAX) {
+            pb_wire[pos++] = 'G'; pb_wire[pos++] = '3';
+            for (k = GS_HDR; k < GS_N; k++)
+                pb_wire[pos++] = gen_set[o][k];
+        }
         return pos;
     }
-    for (q = 0; q < NTRK; q++)                          /* CHAIN: per track the mask of the chained sequences */
+    for (q = 0; q < NSAV; q++)                          /* CHAIN: per track the mask of the chained sequences */
         pb_wire[4u + q] = pb_cmask[q];
-    memcpy(pb_wire + pos, pb_cur, NTRK); pos += NTRK;
+    memcpy(pb_wire + pos, pb_cur, NSAV); pos += NSAV;
     memcpy(pb_wire + pos, pb_len, PB_NSEQ); pos += PB_NSEQ;
     for (q = 0; q < PB_NSEQ; q++) {
         int on = q % PB_N != pb_cur[q / PB_N];
@@ -199,7 +215,7 @@ static int pb_new_meta(uint32_t s)
 }
 
 /* ---- the old format -> the new, in place ---- */
-static const uint8_t PB_GEN_DEF[GS_N] = {64, 0, 24, 0};   /* (seq.c gen_set's first values: what an unreadable one gets) */
+static const uint8_t PB_GEN_DEF[GS_HDR] = {64, 0, 24, 0};   /* (seq.c gen_set's first values: what an unreadable one gets) */
 
 /* the old format's sequence q (0..31) of store s -> pat. 1 found; 0 none (pat is the empty one): no such object, it is no
  * old one (a new one over it, as the conversion goes) */
@@ -228,7 +244,7 @@ static int pb_old_seq(uint32_t s, uint32_t q, uint8_t *pat)
 static int pb_store_convert(uint32_t s)
 {
     uint32_t base = OBJ_PB0 + s * PB_NOBJ, t, k, len, n;
-    uint8_t gen[NTRK][GS_N], pat[PB_PAT_B];
+    uint8_t gen[NSAV][GS_HDR], pat[PB_PAT_B];
     const uint8_t *v;
     PB_WIRE_USE();
     if (pb_new_meta(s) >= 0)
@@ -236,20 +252,20 @@ static int pb_store_convert(uint32_t s)
     v = st_view(base + PB_OLD_META_O, &len);
     if (!v || len < PB_OLD_META_FIX || v[0] != 'P' || v[1] != 'B' || v[2] < 1 || v[2] > 3 || v[3] != PB_OLD_META_O)
         return 0;
-    for (k = 0; k < GS_N; k++) {                        /* GEN's knobs: the old objects 0..3's headers, before any is overwritten */
+    for (k = 0; k < GS_HDR; k++) {                      /* GEN's knobs: the old objects 0..3's headers, before any is overwritten */
         v = st_view(base + k, &len);
-        for (t = 0; t < NTRK; t++)
+        for (t = 0; t < NSAV; t++)
             gen[t][k] = v && len >= PB_HDR && v[0] == 'P' && v[1] == 'B' && v[2] == 2 && v[3] == k && v[4u + t] < 128u ?
                         v[4u + t] : PB_GEN_DEF[k];
     }
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < NSAV; t++) {
         uint32_t pos = PB_HDR;
         PB_WIRE_USE();
         n = (uint32_t)st_load(base + t, pb_wire, sizeof pb_wire);
         if ((int)n >= (int)PB_HDR && pb_hdr_ok(t))      /* (done before a power cut) */
             continue;
         pb_head(t);
-        for (k = 0; k < GS_N; k++)
+        for (k = 0; k < GS_HDR; k++)
             pb_wire[4u + k] = gen[t][k];
         for (k = 0; k < PB_N; k++) {
             uint32_t rest = (PB_N - 1u - k) * (1u + PB_BM);   /* (room for the empty ones after it) */
@@ -323,7 +339,7 @@ static int pb_store_save(uint32_t s, uint32_t mask)
         return 3;
     if (pb_new_meta(s) < 0)
         mask = PB_ALLOBJ;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         if (((mask >> t) & 1u) && pb_track_size(t) > PB_OBJ_MAX)
             return 4;
     for (o = 0; o < PB_NUSED; o++)
@@ -353,7 +369,7 @@ static uint32_t pb_ux_pos(uint32_t n)
 {
     uint32_t q, tot = 0, p, cnt;
     for (q = 0; q < PB_NSEQ; q++)
-        tot += pb_wire[PB_HDR + NTRK + PB_NSEQ + 2u * q];
+        tot += pb_wire[PB_HDR + NSAV + PB_NSEQ + 2u * q];
     p = PB_META_FIX + PB_REC_B * tot + PB_CPK_B;
     if (p + PB_UX_HDR > n || pb_wire[p] != 'U' || pb_wire[p + 1u] != 'X' || pb_wire[p + 2u] != 1u)
         return 0;
@@ -386,7 +402,7 @@ static int pb_store_load(uint32_t s)
 {
     PB_WIRE_USE();
     uint32_t q, t, pos, n, k;
-    uint8_t cur[NTRK], len[PB_NSEQ], cnt[PB_NSEQ], on[PB_NSEQ];
+    uint8_t cur[NSAV], len[PB_NSEQ], cnt[PB_NSEQ], on[PB_NSEQ];
     int nn;
     pb_reset_to_live();
     nn = pb_meta_for(s);
@@ -394,13 +410,13 @@ static int pb_store_load(uint32_t s)
         return 0;
     n = (uint32_t)nn;
     pos = PB_HDR;
-    memcpy(cur, pb_wire + pos, NTRK); pos += NTRK;
+    memcpy(cur, pb_wire + pos, NSAV); pos += NSAV;
     memcpy(len, pb_wire + pos, PB_NSEQ); pos += PB_NSEQ;
     for (q = 0; q < PB_NSEQ; q++) {
         cnt[q] = pb_wire[pos++];
         on[q] = pb_wire[pos++];
     }
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         if (cur[t] >= PB_N)
             return 0;
     {   /* the records, checked against the length before any of it is kept */
@@ -411,7 +427,7 @@ static int pb_store_load(uint32_t s)
         }
         if (pos + tot * PB_REC_B > n) return 0;
     }
-    for (t = 0; t < NTRK; t++)                          /* CHAIN: the masks */
+    for (t = 0; t < NSAV; t++)                          /* CHAIN: the masks */
         pb_cmask[t] = pb_wire[4u + t];
     for (q = 0; q < PB_NSEQ; q++) {
         pb_mo[q].count = 0;
@@ -455,7 +471,9 @@ static int pb_store_load(uint32_t s)
     for (q = 0; q < PB_NSEQ; q++)
         pb_len[q] = len[q] >= (uint32_t)TP[P_SLEN].min && len[q] <= (uint32_t)TP[P_SLEN].max ? len[q] : (uint8_t)TP[P_SLEN].def;
     memset(pb_asz, 0, sizeof pb_asz);                   /* (the arena: every sequence empty, the objects fill it) */
-    for (t = 0; t < NTRK; t++) {                        /* the tracks' sequences; one that does not parse stays empty */
+    for (t = NSAV; t < NTRK; t++)                       /* (tracks 5, 6: their banks go with the arena) */
+        pb_cur[t] = pb_next[t] = pb_cmask[t] = 0;
+    for (t = 0; t < NSAV; t++) {                        /* the tracks' sequences; one that does not parse stays empty */
         n = (uint32_t)st_load(OBJ_PB0 + s * PB_NOBJ + t, pb_wire, sizeof pb_wire);
         if ((int)n >= (int)PB_HDR && pb_hdr_ok(t) && pb_track_ok(n)) {
             pos = PB_HDR;
@@ -471,11 +489,16 @@ static int pb_store_load(uint32_t s)
                 } else
                     (void)pb_mput(t * PB_N + k, pat);   /* (the arena full: the sequence is not kept) */
             }
-            for (k = 0; k < GS_N; k++)                  /* GEN's knobs */
+            for (k = 0; k < GS_HDR; k++)                /* GEN's knobs */
                 gen_set[t][k] = pb_wire[4u + k] < 128u ? pb_wire[4u + k] : gen_set[t][k];
+            {
+                int g2 = pos + PB_G2_B <= n && pb_wire[pos] == 'G' && pb_wire[pos + 1u] == '3';
+                for (k = GS_HDR; k < GS_N; k++)
+                    gen_set[t][k] = g2 && pb_wire[pos + 2u + k - GS_HDR] < 128u ? pb_wire[pos + 2u + k - GS_HDR] : 0u;
+            }
         }
     }
-    for (t = 0; t < NTRK; t++) {            /* the sequence a track plays is the loaded music's (the record) */
+    for (t = 0; t < NSAV; t++) {            /* the sequence a track plays is the loaded music's (the record) */
         pb_cur[t] = cur[t];
         pb_mo[t * PB_N + cur[t]].count = 0;
         {   /* 1.9: its LEN of 128 (the record holds 127) */
@@ -499,10 +522,10 @@ static int pb_store_saved(uint32_t s, uint8_t *cur)
 {
     PB_WIRE_USE();
     uint32_t t;
-    memset(cur, 0, NTRK);
+    memset(cur, 0, NSAV);
     if (pb_meta_for(s) < 0)
         return 0;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < NSAV; t++)
         cur[t] = pb_wire[PB_HDR + t] < PB_N ? pb_wire[PB_HDR + t] : 0u;
     return 1;
 }
@@ -522,7 +545,7 @@ static int pb_store_fetch(uint32_t s, uint32_t k, uint32_t q, step_t *st, uint8_
     if (nn < 0)
         return 1;
     n = (uint32_t)nn;
-    pos = PB_HDR + NTRK;
+    pos = PB_HDR + NSAV;
     if (pb_wire[pos + qi] >= (uint32_t)TP[P_SLEN].min && pb_wire[pos + qi] <= (uint32_t)TP[P_SLEN].max)
         *len = pb_wire[pos + qi];
     pos += PB_NSEQ;                                      /* the (count, ON) pairs, then the records of those with some */

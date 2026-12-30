@@ -193,8 +193,8 @@ int main(void)
     ok = gen_style_of(0) == 4u && gen_set[0][GS_DENS] == GSTYLE[4].dens && gen_set[0][GS_CHORD] == GSTYLE[4].chord &&
          gen_set[0][GS_EVOLVE] == GSTYLE[4].evolve && !gen[0].ready;
     gen_style_pick(0, 99);                                  /* (out of the list: the last) */
-    ok &= gen_style_of(0) == GEN_STYLES - 1u;
-    gen_set[0][GS_ALGO] = 255;                              /* (a damaged byte: the last, no overrun) */
+    ok &= gen_style_of(0) == GEN_ALL - 1u;
+    gen_set[0][GS_TSTY] = 0; gen_set[0][GS_ALGO] = 255;       /* (a damaged byte: the last of the eight, no overrun) */
     ok &= gen_style_of(0) == GEN_STYLES - 1u;
     gen_set[0][GS_ALGO] = 42; ok &= gen_style_of(0) == 2u;
     gen_set[0][GS_ALGO] = 84; ok &= gen_style_of(0) == 5u;
@@ -295,6 +295,42 @@ int main(void)
     ok &= t->nheld == 1;                                     /* another mode: as before */
     input_off(t, 61);
     bad += check("GEN: silent while stopped, starts on its first step at PLAY; the keys play as with the arp OFF", ok);
+
+    {
+        uint32_t st, k, held, silent = 0, stuck = 0, off = 0, total;
+        for (st = GEN_STYLES; st < GEN_ALL; st++) {
+            total = 0;
+            for (k = 0; k < 4u; k++) {                      /* four seeds, SHAPE at several places, evolving */
+                t = gen_track();
+                gen_style_pick(0, st);
+                gen_set[0][GS_SHAPE] = (uint8_t)(k * 37u);
+                gen_set[0][GS_EVOLVE] = 60;
+                n = listen(t, 4, h, 1024);
+                total += n;
+                for (i = 0; i < n; i++)
+                    off += !in_scale(t, h[i].note);
+                song.playing = 0;
+                arp_tick(t, CTL);
+                stuck += t->arp_note != 0;
+            }
+            if (!total) { printf("  silent: %s\n", gen_style_name(st)); silent++; }
+            else printf("  %-8s %u notes\n", gen_style_name(st), total);
+        }
+        (void)held;
+        bad += check("GEN TESSERA: every generator plays, in the scale, and STOP leaves no note", !silent && !off && !stuck);
+    }
+    {
+        uint32_t kick = 0, other = 0, k_i;
+        t = gen_track();
+        t->eng_req = ENGI_DRUM;
+        gen_style_pick(0, GEN_STYLES + TG_ATLAS);
+        t->arp_pos = 0xFFFFFFF;
+        for (k_i = 0; k_i < 200000u / CTL; k_i++) {
+            arp_tick(t, CTL);
+            kick += t->arp_note == 36; other += t->arp_note == 38 || t->arp_note == 42;
+        }
+        bad += check("GEN ATLAS on a drum kit plays kick, snare and hat notes", kick && other);
+    }
 
     printf(bad ? "gen test FAILED\n" : "gen tests passed\n");
     return bad != 0;
