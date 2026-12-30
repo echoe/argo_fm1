@@ -178,7 +178,7 @@ static void addcomb_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     int32_t tilt = clamp(p[P_E2], -64, 63);
     int32_t bmix = clamp(p[P_E3], 0, 127) * 258; /* BMIX -> Q15 */
     int32_t fm   = clamp(p[P_E4], -64, 63);
-    int32_t br16 = clamp(p[P_E5], -192, 384); /* BRAT: already in 1/16 semitones, the pitch16 grid */
+    int32_t br16 = clamp(p[P_E5], -12, 24) * 16; /* BRAT: whole semitones -> pitch16 grid */
     int32_t fbk_pct = clamp(p[P_E6], 0, 127); /* FDBK (was BDET) */
     int32_t mutl = clamp(p[P_E7], 0, 127);
     int32_t dBA = 0, dAB = 0; /* B->A and A->B FM depths, 0..126 */
@@ -331,14 +331,14 @@ static const param_desc_t *addcomb_xdesc(uint32_t id)
 
 /* e[] = {SPEC, NHARM, TILT, BMIX, FM, BRAT, FDBK, FMRV} */
 static const preset_t ADDCOMB_PRESETS[] = {
-    {"SAWBOW",  {0, 16,  20, 32, 24,  192, 40,  64}, {20, 70, 90, 50},  20, 0, FX(0, 20, 20, 40), PAT(5)},
+    {"SAWBOW",  {0, 16,  20, 32, 24,   12, 40,  64}, {20, 70, 90, 50},  20, 0, FX(0, 20, 20, 40), PAT(5)},
     {"TWANG",   {4, 16,   0, 18, 40,    0, 85,  32}, {0, 90, 0, 70}, 40, 0, FX(0, 0, 30, 50),  PAT(3)},
-    {"ORGAN",   {1, 12,   0,  0,  0,  192,  0,   0}, {0, 127, 127, 30},  0, 0, FX(0, 40, 0, 30),  PAT(6)},
-    {"GLASS",   {4, 16,  30, 24, 36,  304, 60,  96}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 70),  PAT(7)},
-    {"HOLLOW",  {6, 16, -15, 40, 16, -192, 30,  64}, {10, 80, 80, 60},   10, 0, FX(0, 30, 20, 50), PAT(5)},
-    {"SUB+",    {3,  8, -20, 48,  0, -192,  0,   0}, {0, 60, 100, 20},   0, 1, FX(0, 0, 10, 10),  PAT(8)},
-    {"METAL",   {5, 16,  30, 32, 44,  112, 95, 110}, {0, 80, 10, 60}, 0, 0, FX(10, 0, 40, 30), PAT(1)},
-    {"PURE ADD",{0, 16,  15,  0,  0,  192,  0,   0}, {15, 75, 85, 55},   15, 0, FX(0, 20, 20, 45), PAT(6)},
+    {"ORGAN",   {1, 12,   0,  0,  0,   12,  0,   0}, {0, 127, 127, 30},  0, 0, FX(0, 40, 0, 30),  PAT(6)},
+    {"GLASS",   {4, 16,  30, 24, 36,   19, 60,  96}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 70),  PAT(7)},
+    {"HOLLOW",  {6, 16, -15, 40, 16,  -12, 30,  64}, {10, 80, 80, 60},   10, 0, FX(0, 30, 20, 50), PAT(5)},
+    {"SUB+",    {3,  8, -20, 48,  0,  -12,  0,   0}, {0, 60, 100, 20},   0, 1, FX(0, 0, 10, 10),  PAT(8)},
+    {"METAL",   {5, 16,  30, 32, 44,    7, 95, 110}, {0, 80, 10, 60}, 0, 0, FX(10, 0, 40, 30), PAT(1)},
+    {"PURE ADD",{0, 16,  15,  0,  0,   12,  0,   0}, {15, 75, 85, 55},   15, 0, FX(0, 20, 20, 45), PAT(6)},
 };
 
 static const engine_t ENG_ADDCOMB = {
@@ -349,9 +349,9 @@ static const engine_t ENG_ADDCOMB = {
         {"NHARM",  F_INT,   1,  16,  16, 0, 0},
         {"TILT",   F_BIPCT,-64,  63,   0, 0, 0},
         {"BMIX",   F_PCT,   0, 127,  32, 0, 0},
-        {"FM",  F_BIPCT,-64,  63,   0, 0, 0},
-        {"BRAT",  F_INT, -12,  24,  12, 0, "st"},
-        {"FDBK", F_PCT, 0, 127, 0, 0, 0},
+        {"FM",     F_BIPCT,-64,  63,   0, 0, 0},
+        {"BRAT", F_INT, -12, 24, 12, 0, "st"},
+        {"FBK",  F_PCT,    0, 127,   0, 0, 0},
         {"FMRV",   F_PCT,   0, 127,  64, 0, 0},
     },
     .presets = ADDCOMB_PRESETS,
