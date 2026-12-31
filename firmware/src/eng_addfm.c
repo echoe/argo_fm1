@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* ADDFM (name/slot kept for preset compatibility): two additive banks
- * that phase-modulate each other, then an analog-style SVF (FILTER page,
- * borrowed FM1 slots: CUT RES KTR + P_FTYPE).
+/* ADDFM (in ADDCOMB's slot 7): two additive banks, one phase-modulating
+ * the other, then an analog-style SVF (FILTER page, borrowed FM1 slots:
+ * CUT RES KTR + P_FTYPE).
  *
  * Both banks render the same additive recipe (SPEC/NHARM/TILT) from one
  * shared single-cycle wavetable; bank B is a second phase accumulator
- * playing that recipe at its own ratio/detune, so there is no second
- * table and no delay lines: per-part state is ~2.1 KB (was ~8.3 KB).
+ * playing that recipe at its own ratio, so there is no second table and
+ * no delay lines: per-part state is ~2.1 KB (was ~8.3 KB).
  *
  *   E0 SPEC   SAW SQR TRI SIN FLAT ODD EVN (odd/even partials only), shared
  *   E1 NHARM  1..16, shared
@@ -14,17 +14,18 @@
  *             (direct-summation fallback, as for high notes)
  *   E3 BMIX   bank B level in the output, 0..127 (0 = pure FM'd bank A)
  *   E4 FM     cross-FM amount/direction, -64..63:
- *             >0 B modulates A (dominant), <0 A modulates B;
- *             the reverse path runs at MUTL % of the forward depth,
- *             using the previous sample (mutual FM without an algebraic loop)
- *   E5 BPTC   bank B pitch offset, semitones -12..+24 (12 = octave up)
- *   E6 FDBK   bank B self-feedback, 0..127, square-law: morphs B's
- *             waveform (one-sample delay via the stored previous sample)
- *   E7 FMRV   reverse-FM depth, 0..127 (% of forward; 0 = one-way FM)
+ *             >0 B modulates A, <0 A modulates B (one-way; the
+ *             reverse/mutual path was removed, it sounded harsh)
+ *   E5 BRAT   bank B pitch offset, semitones -12..+24 (12 = octave up)
+ *   E6 FBK    bank B self-feedback, 0..127, square-law: morphs B's
+ *             waveform via the previous sample. Not affected by FENV
+ *   E7 FENV   forward FM depth decay, 0..127: 0 = constant depth;
+ *             higher decays the depth faster and deeper, to a floor
+ *             of 100%..12.5% over the note (state in v->s[2])
  *
- * Depth: at |FM| = 63 and FMRV = 127, a full-scale bank output deviates
- * the other bank's phase by ~0.49 cycle. Per-bank partials are capped
- * at Nyquist (bank B at its own, higher, pitch).
+ * Depth: at |FM| = 63, a full-scale bank output deviates the other
+ * bank's phase by ~0.49 cycle before FENV scaling. Per-bank partials
+ * are capped at Nyquist (bank B at its own, higher, pitch).
  *
  * Standard host ADSR (ownenv=0): presets, ENV/LFO -> FLT (into CUT via
  * m->cutoff) work as on PHASE; -> SHP moves TILT as described above.
@@ -87,8 +88,9 @@ static void addfm_note_on(track_t *t, voice_t *v)
     addfm_note_t *n = addfm_note_of(t, v);
     v->ph[1] = v->ph[2] = 0; /* ph[0] (bank A) and ph[1] (bank B) are phases; ph[2] spare */
     v->s[0] = v->s[1] = 0; /* post-filter state */
+    v->s[2] = 256; /* FENV level, Q8: 256 = full FM depth */
     if (n)
-        memset(n, 0, sizeof *n); /* flush cross-FM state */
+        memset(n, 0, sizeof *n); /* flush cross-FM/FBK state */
 }
 
 /* the filter TYPE taps (eng_analog.c analog_tap): 0 LP, 1 BP, 2 HP */
@@ -117,8 +119,7 @@ static void addfm_gains(int32_t *gq, int32_t spec, int32_t nh, int32_t tilt)
         tg = addfm_pow2q8((tilt * ADDFM_LOG2K[k]) >> 7); /* tilt, Q8 */
         switch (spec) {
         case 1:  base = (k & 1) ? 256 / k : 0; break; /* SQR */
-        case 2:  base = (k & 1) ? (((k - 1) / 2 & 1) ? -256 / (k * k) /* TRI */
-                                                  :  256 / (k * k)) : 0; break;
+        case 2:  base = (k & 1) ? (((k - 1) / 2 & 1) ? -256 / (k * k) : 256 / (k * k)) : 0; break; /* TRI */
         case 3:  base = (k == 1) ? 256 : 0; break; /* SIN */
         case 4:  base = 256; break; /* FLAT */
         case 5:  base = (k & 1) ? 256 : 0; break; /* ODD: all equal */
@@ -134,7 +135,7 @@ static void addfm_gains(int32_t *gq, int32_t spec, int32_t nh, int32_t tilt)
 }
 
 static void addfm_gains_cached(addfm_mem_t *am, int32_t *gq,
-                                 int32_t spec, int32_t nh, int32_t tilt)
+                               int32_t spec, int32_t nh, int32_t tilt)
 {
     uint32_t key = (uint32_t)(nh << 16 | spec << 8 | (tilt + 64));
     int32_t tmp[ADDFM_MAXH + 1];
@@ -179,10 +180,10 @@ static void addfm_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     int32_t bmix = clamp(p[P_E3], 0, 127) * 258; /* BMIX -> Q15 */
     int32_t fm   = clamp(p[P_E4], -64, 63);
     int32_t br16 = clamp(p[P_E5], -12, 24) * 16; /* BRAT: whole semitones -> pitch16 grid */
-    int32_t fbk_pct = clamp(p[P_E6], 0, 127); /* FDBK (was BDET) */
-    int32_t mutl = clamp(p[P_E7], 0, 127);
+    int32_t fbk_pct = clamp(p[P_E6], 0, 127); /* FBK (was BDET) */
+    int32_t fenv = clamp(p[P_E7], 0, 127); /* FENV (was MUTL/FMRV) */
+    int32_t fbk = ((fbk_pct * fbk_pct) / 127) * 80 / 127; /* 0..80, same units as dBA/dAB */
     int32_t dBA = 0, dAB = 0; /* B->A and A->B FM depths, 0..126 */
-    int32_t fbk = (fbk_pct * fbk_pct / 127) * 80 / 127; /* 0..80, same units as dBA/dAB; square law */
     int32_t cut  = (p[P_FM1_SUS] << 8) + m->cutoff + ((p[P_FM1_ATK] * (v->pitch16 - 60 * 16)) >> 4);
     int32_t res  = clamp(p[P_FM1_REL], 0, 127);
     uint32_t ft  = (uint32_t)p[P_FTYPE];
@@ -192,7 +193,7 @@ static void addfm_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     int32_t na = 0, nb = 0, k, nhA, nhB;
     const int16_t *wt = 0;
     uint32_t incB, phA, phB, i;
-    int32_t pa = 0, pb = 0; /* previous bank outputs (FM sources) */
+    int32_t pa = 0, pb = 0; /* previous bank outputs (FM/FBK sources) */
     tsvf_t flt;
     int32_t ic1 = v->s[0], ic2 = v->s[1];
     int32_t mod  = (p[P_LD_SHP] || p[P_ED_SHP]) ? m->shape - (64 << 8) : 0;  /* LFO / ENV -> SHP */
@@ -204,11 +205,30 @@ static void addfm_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         ft = 0;
     if (fm > 0) {          /* B -> A dominant */
         dBA = fm * 2;
-        dAB = (dBA * mutl) >> 7;
     } else if (fm < 0) {   /* A -> B dominant */
         dAB = -fm * 2;
-        dBA = (dAB * mutl) >> 7;
     }
+
+    /* FENV: forward depth decays exponentially to a floor, once per
+     * control block (CTL samples). Floor 100% -> 12.5% as fenv goes
+     * 0 -> 127; time constant ~0.5 s at fenv=64, ~0.12 s at 127.
+     * FBK is deliberately not enveloped. */
+    {
+        int32_t flev = v->s[2];
+        if (flev <= 0 || flev > 256)
+            flev = 256; /* stale/zeroed state: start full */
+        if (!fenv) {
+            flev += (256 - flev) >> 3; /* recover smoothly, no snap */
+        } else {
+            int32_t floor_lev = 256 - (fenv * 224) / 127;
+            int32_t rate = ((fenv * fenv) / 127 * 25) / 127; /* square law, 0..25 per block */
+            flev += ((floor_lev - flev) * rate) >> 12;
+        }
+        v->s[2] = flev;
+        dBA = (dBA * flev) >> 8;
+        dAB = (dAB * flev) >> 8;
+    }
+
     incB = pitch_inc(clamp(m->pitch16 + br16, 0, 2047));
     if (!incB)
         incB = m->inc ? m->inc : 1;
@@ -259,7 +279,7 @@ static void addfm_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
             tilt += (((side ? 63 : -64) - tilt) * mix) >> 15;
         if (nt)
             addfm_gains_cached((addfm_mem_t *)ENG_MEM(t - trk),
-                                 gq, spec, nh, tilt);
+                               gq, spec, nh, tilt);
         else
             addfm_gains(gq, spec, nh, tilt);
         for (k = 1; k <= nh; k++)
@@ -277,8 +297,9 @@ static void addfm_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     phA = v->ph[0];
     phB = v->ph[1];
     for (i = 0; i < n; i++) {
-        /* phase deviation: pb is clamped to +-32767 and depth <= 126, so
-         * (pb * depth) << 9 stays under 2^31 (~0.49 cycle at most) */
+        /* phase deviation: pb/pa clamped to +-32767, so the shifted
+         * products stay in int64 and wrap correctly into uint32 phase
+         * (~0.49 cycle at full forward depth) */
         uint32_t rA = phA + (uint32_t)(dBA ? (int32_t)(((int64_t)pb * dBA) << 9) : 0);
         uint32_t rB = phB + (uint32_t)((dAB || fbk) ? (((int64_t)pa * dAB + (int64_t)pb * fbk) << 9) : 0);
         int32_t a, b, s, kk;
@@ -329,16 +350,16 @@ static const param_desc_t *addfm_xdesc(uint32_t id)
     }
 }
 
-/* e[] = {SPEC, NHARM, TILT, BMIX, FM, BRAT, FDBK, FMRV} */
+/* e[] = {SPEC, NHARM, TILT, BMIX, FM, BRAT, FBK, FENV} */
 static const preset_t ADDFM_PRESETS[] = {
-    {"SAWBOW",  {0, 16,  20, 32, 24,   12, 40,  64}, {20, 70, 90, 50},  20, 0, FX(0, 20, 20, 40), PAT(5)},
-    {"TWANG",   {4, 16,   0, 18, 40,    0, 85,  32}, {0, 90, 0, 70}, 40, 0, FX(0, 0, 30, 50),  PAT(3)},
-    {"ORGAN",   {1, 12,   0,  0,  0,   12,  0,   0}, {0, 127, 127, 30},  0, 0, FX(0, 40, 0, 30),  PAT(6)},
-    {"GLASS",   {4, 16,  30, 24, 36,   19, 60,  96}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 70),  PAT(7)},
-    {"HOLLOW",  {6, 16, -15, 40, 16,  -12, 30,  64}, {10, 80, 80, 60},   10, 0, FX(0, 30, 20, 50), PAT(5)},
-    {"SUB+",    {3,  8, -20, 48,  0,  -12,  0,   0}, {0, 60, 100, 20},   0, 1, FX(0, 0, 10, 10),  PAT(8)},
-    {"METAL",   {5, 16,  30, 32, 44,    7, 95, 110}, {0, 80, 10, 60}, 0, 0, FX(10, 0, 40, 30), PAT(1)},
-    {"PURE ADD",{0, 16,  15,  0,  0,   12,  0,   0}, {15, 75, 85, 55},   15, 0, FX(0, 20, 20, 45), PAT(6)},
+    {"SAWBOW",  {0, 16,  20, 32, 24,  12, 40,  64}, {20, 70, 90, 50},  20, 0, FX(0, 20, 20, 40), PAT(5)},
+    {"TWANG",   {4, 16,   0, 18, 40,   0, 85,  32}, {0, 90, 0, 70}, 40, 0, FX(0, 0, 30, 50),  PAT(3)},
+    {"ORGAN",   {1, 12,   0,  0,  0,  12,  0,   0}, {0, 127, 127, 30},  0, 0, FX(0, 40, 0, 30),  PAT(6)},
+    {"GLASS",   {4, 16,  30, 24, 36,  19, 60,  96}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 70),  PAT(7)},
+    {"HOLLOW",  {6, 16, -15, 40, 16, -12, 30,  64}, {10, 80, 80, 60},   10, 0, FX(0, 30, 20, 50), PAT(5)},
+    {"SUB+",    {3,  8, -20, 48,  0, -12,  0,   0}, {0, 60, 100, 20},   0, 1, FX(0, 0, 10, 10),  PAT(8)},
+    {"METAL",   {5, 16,  30, 32, 44,   7, 95, 110}, {0, 80, 10, 60}, 0, 0, FX(10, 0, 40, 30), PAT(1)},
+    {"PURE ADD",{0, 16,  15,  0,  0,  12,  0,   0}, {15, 75, 85, 55},   15, 0, FX(0, 20, 20, 45), PAT(6)},
 };
 
 static const engine_t ENG_ADDFM = {
@@ -349,17 +370,17 @@ static const engine_t ENG_ADDFM = {
         {"NHARM",  F_INT,   1,  16,  16, 0, 0},
         {"TILT",   F_BIPCT,-64,  63,   0, 0, 0},
         {"BMIX",   F_PCT,   0, 127,  32, 0, 0},
-        {"FM",     F_BIPCT,-64,  63,   0, 0, 0},
-        {"BRAT", F_INT, -12, 24, 12, 0, "st"},
+        {"FM",  F_BIPCT,-64,  63,   0, 0, 0},
+        {"BRAT",  F_INT, -12,  24,  12, 0, "st"},
         {"FBK",  F_PCT,    0, 127,   0, 0, 0},
-        {"FMRV",   F_PCT,   0, 127,  64, 0, 0},
+        {"FENV",  F_PCT,    0, 127,  64, 0, 0},
     },
     .presets = ADDFM_PRESETS,
     .npresets = NELEM(ADDFM_PRESETS),
     .note_on = addfm_note_on,
     .render = addfm_render,
     .knob = {P_E2, P_E4, P_E3, P_REL}, /* TILT FM BMIX REL */
-    .keep = 0x03, /* the filter state in v->s[0..1] */
+    .keep = 0x03, /* the filter state in v->s[0..1]; v->s[2] (FENV) is reset in note_on */
     .poly = ADDFM_POLY,
     .mem = sizeof(addfm_mem_t),
 };

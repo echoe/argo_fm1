@@ -30,7 +30,7 @@
 #define PB_HDR 8u
 #define PB_META_O 4u                     /* (the old format's was 5: PB_OLD_META_O) */
 #define PB_OLD_META_O 5u
-#define PB_FMT 4u                        /* the sparse format's version byte */
+#define PB_FMT 5u                        /* the sparse format's version byte */
 #define PB_BM ((NSTEP + 7u) / 8u)        /* a sequence's bitmap: bit i set, step i has something in it */
 #define PB_OBJ_MAX ST_PAYLOAD_MAX
 /* an automation record of a sequence not playing (the track is the sequence's: only the step, 0..127, is kept: 3 bytes, as on flash) */
