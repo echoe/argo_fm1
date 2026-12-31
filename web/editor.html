@@ -2076,7 +2076,7 @@ function makeMockDevice(opt = {}) {
     D("SIZE", F.PCT, 0, 127, 90), D("DAMP", F.PCT, 0, 127, 60), D("RATE", F.INT, 0, 127, 64), D("DEPTH", F.PCT, 0, 127, 60),
     E("MIDI", ["USB", "TRS"], 0), E("SYNC", NDASH, 0), E("ROUT", ["CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16", "TRACK"], 0), D("CPU", F.INT, 0, 0, 0),
     D("SLOT", F.INT, 1, 4, 1), E("NAME", NDASH, 0), E("LOAD", NGO, 0), E("SAVE", NGO, 0),
-    E("ENG", ["ANALOG", "-", "PHASE", "LOFI", "-", "VOICE", "TRIO", "ADDCOMB",
+    E("ENG", ["ANALOG", "-", "PHASE", "LOFI", "-", "VOICE", "TRIO", "ADDFM",
       "-", "PHYS", "DRUM", "LEAD", "FM6", "-", "SHDRUM", "SWARM", "FMTONE", "WAVETONE", "PULSAR", "TERRAIN", "BYTE"], 0), E("SET", NGO, 0),
     E("CLRSQ", NGO, 0), E("INIT", NGO, 0),
     E("TYPE", ["ROOM", "SPRING", "HALL", "ELEK"], 2),       /* G_RTYPE (id 24, was G_DRCH): the reverb's model (HALL: 1.2, ELEK: Mini-Tone) */
@@ -2123,8 +2123,8 @@ function makeMockDevice(opt = {}) {
       presets: [P("FAT BASS", [0, 0, -12, 9, 0, 62, 45, 64], [0, 62, 60, 25], 1, 2), P("ARP LEAD", [2, 12, 0, 4, 0, 88, 25, 32], [0, 60, 90, 30], 0, 13),
         P("SYNC LEAD", [9, 9, 0, 0, 0, 82, 30, 64], [2, 70, 100, 40], 1, 4), P("RING BELL", [13, 0, 18, 6, 1, 96, 30, 64], [0, 92, 0, 80], 0, 7),
         P("CHIP CHOIR", [1, 0, 12, 7, 1, 62, 95, 40], [70, 90, 110, 85], 0, 5)] },
-    /* ADDCOMB (eng_addcomb.c; WHEEL's slot 7): nothing for now. Replaces opx. */
-    { name: "ADDCOMB", titles: ["ADD", "COMB"], edit: [E("SPEC", ["SAW", "SQR", "TRI", "SIN", "FLAT", "ODD", "EVN"], 0), D("NHARM", F.INT, 1, 16, 16),
+    /* ADDFM (eng_addfm.c; WHEEL's slot 7): nothing for now. Replaces opx. */
+    { name: "ADDFM", titles: ["ADD", "COMB"], edit: [E("SPEC", ["SAW", "SQR", "TRI", "SIN", "FLAT", "ODD", "EVN"], 0), D("NHARM", F.INT, 1, 16, 16),
         D("TILT", F.BIPCT, -64, 63, 0), D("CMIX", F.PCT, 0, 127, 48), D("CFB", F.BIPCT, -64, 63, 32),
         D("CTUNE", F.INT, -12, 12, 0, null, "st"), D("CFM", F.BIPCT, -64, 63, 0), D("DAMP", F.PCT, 0, 127, 32)],
       presets: [P("SAWBOW", [0, 16, 20, 55, 32, 0, 0, 40], [20, 70, 90, 50], 0, 5),
@@ -2832,7 +2832,7 @@ function enumShown(d) {
 /* the order the device shows its engines in (src/engines.c ENGINE_ORDER): the lists here follow it, the protocol keeps
    the engine numbers. engineOrder(names): the indices of names in that order, "-" (a reserved number) left out; a name
    the list does not know (another firmware) follows in index order */
-const ENGINE_ORDER = ["ANALOG", "FM6", "DIGITAL", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "ADDCOMB", "GRAIN", "PHYS", "LEAD",
+const ENGINE_ORDER = ["ANALOG", "FM6", "DIGITAL", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "ADDFM", "GRAIN", "PHYS", "LEAD",
   "SLICE", "DRUM", "SHDRUM", "SWARM", "FMTONE", "WAVETONE", "PULSAR", "TERRAIN", "BYTE"];
 function engineOrder(names) {
   const rank = (n) => { const k = ENGINE_ORDER.indexOf(n); return k < 0 ? ENGINE_ORDER.length : k; };

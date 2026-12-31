@@ -1003,7 +1003,7 @@ static void draw_foot(void)
     {   /* row 2: engine icon + name, sound, page title at the right with its icon before it (MIXER, PHRASES, SONG,
          * AUTOMATION); icons: their ink on the names' capitals */
         uint32_t pi = ui.home ? ICON_NONE : page_icon(pg), ei = FELUCCA_ICONS ? engine_icon(ename) : ICON_NONE;
-        const char *eshown = str_len(ename) > 6u ? eng_abbr(ename) : ename; /* footer cell: 7-char ADDCOMB does not fit */
+        const char *eshown = str_len(ename) > 6u ? eng_abbr(ename) : ename; /* footer cell: 7-char ADDFM does not fit */
         int32_t r = 232, tx, ex, need = text_w(&AF_S, pn), ew = text_w(&AF_S, eshown);
         ex = 8 + (FELUCCA_ICONS ? 12 + 5 : 0) + (ew < 80 ? ew : 80);   /* (where the engine's name ends) */
         tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);

@@ -1,4 +1,4 @@
-/* ADDCOMB host test: pure helpers + render behaviour.
+/* ADDFM host test: pure helpers + render behaviour.
  * Adapt point 1: the include block below = opx_test.c's, verbatim. */
 #include <stdint.h>
 #include <string.h>
@@ -12,33 +12,33 @@ static int fails;
 /* ---------- pure helpers ---------- */
 static void test_pow2(void)
 {
-    CHECK(addcomb_pow2q8(0) == 256, "2^0");
-    CHECK(addcomb_pow2q8(256) == 512, "2^1");
-    CHECK(addcomb_pow2q8(-256) == 128, "2^-1");
-    CHECK(addcomb_pow2q8(504) > addcomb_pow2q8(0), "tilt +63,k16 rises");
-    CHECK(addcomb_pow2q8(-512) < addcomb_pow2q8(0), "tilt -64,k16 falls");
+    CHECK(addfm_pow2q8(0) == 256, "2^0");
+    CHECK(addfm_pow2q8(256) == 512, "2^1");
+    CHECK(addfm_pow2q8(-256) == 128, "2^-1");
+    CHECK(addfm_pow2q8(504) > addfm_pow2q8(0), "tilt +63,k16 rises");
+    CHECK(addfm_pow2q8(-512) < addfm_pow2q8(0), "tilt -64,k16 falls");
 }
 
 static void test_xdelay(void)
 {
-    CHECK(addcomb_xdelay(25600, 10, 0) == 25600, "sig 0 = no modulation");
-    CHECK(addcomb_xdelay(25600, 10, 1000) > 25600, "positive sig lengthens");
-    CHECK(addcomb_xdelay(25600, 10, -1000) < 25600, "negative sig shortens");
-    CHECK(addcomb_xdelay(25600, 100000, 32767) == ADDCOMB_DMAX, "clamps high");
-    CHECK(addcomb_xdelay(25600, 100000, -32767) == ADDCOMB_DMIN, "clamps low");
+    CHECK(addfm_xdelay(25600, 10, 0) == 25600, "sig 0 = no modulation");
+    CHECK(addfm_xdelay(25600, 10, 1000) > 25600, "positive sig lengthens");
+    CHECK(addfm_xdelay(25600, 10, -1000) < 25600, "negative sig shortens");
+    CHECK(addfm_xdelay(25600, 100000, 32767) == ADDFM_DMAX, "clamps high");
+    CHECK(addfm_xdelay(25600, 100000, -32767) == ADDFM_DMIN, "clamps low");
 }
 
 static void test_stage(void)
 {
-    static int16_t dl[ADDCOMB_LEN];
+    static int16_t dl[ADDFM_LEN];
     static int32_t ds; static uint16_t w;
     memset(dl, 0, sizeof dl); ds = 0; w = 0;
-    CHECK(addcomb_stage(dl, &w, &ds, 1000, 256, 0, 0) == 500, "fb=0 writes x/2");
+    CHECK(addfm_stage(dl, &w, &ds, 1000, 256, 0, 0) == 500, "fb=0 writes x/2");
     CHECK(dl[0] == 500 && w == 1, "line written, head advanced");
     /* feedback bounded over a long soak at extremes */
     { int i; for (i = 0; i < 8192; i++) {
-        int32_t y = addcomb_stage(dl, &w, &ds, (i & 1) ? 30000 : -30000,
-                                  ADDCOMB_DMAX, 28702, 0);
+        int32_t y = addfm_stage(dl, &w, &ds, (i & 1) ? 30000 : -30000,
+                                  ADDFM_DMAX, 28702, 0);
         if (y < -32767 || y > 32767) { CHECK(0, "stage unbounded"); break; }
     } }
 }
@@ -47,14 +47,14 @@ static void test_period(void)
 {
     vmod_t m; memset(&m, 0, sizeof m);
     uint32_t lo, mid, hi, tuned;
-    m.pitch16 = 480;  lo = addcomb_period(&m, 0);
-    m.pitch16 = 960;  mid = addcomb_period(&m, 0);
-    m.pitch16 = 1440; hi = addcomb_period(&m, 0);
+    m.pitch16 = 480;  lo = addfm_period(&m, 0);
+    m.pitch16 = 960;  mid = addfm_period(&m, 0);
+    m.pitch16 = 1440; hi = addfm_period(&m, 0);
     CHECK(lo > mid && mid > hi, "period falls as pitch rises");
-    m.pitch16 = 960; tuned = addcomb_period(&m, 192); /* +12 st = CTUNE max */
+    m.pitch16 = 960; tuned = addfm_period(&m, 192); /* +12 st = CTUNE max */
     CHECK(tuned < mid && tuned > mid / 3 && tuned < mid / 1, "octave up ~halves period");
-    m.pitch16 = 0;    CHECK(addcomb_period(&m, 0) == ADDCOMB_DMAX, "low clamp");
-    m.pitch16 = 2047; CHECK(addcomb_period(&m, 0) == ADDCOMB_DMIN, "high clamp");
+    m.pitch16 = 0;    CHECK(addfm_period(&m, 0) == ADDFM_DMAX, "low clamp");
+    m.pitch16 = 2047; CHECK(addfm_period(&m, 0) == ADDFM_DMIN, "high clamp");
 }
 
 /* ---------- render ---------- */
@@ -94,8 +94,8 @@ static void render_case(const int16_t e[8], int pitch16, int n, int32_t *dst,
     v.pitch16 = pitch16;
     m.pitch16 = pitch16; m.inc = pitch_inc(pitch16); m.cutoff = 0;
     /* amp/env fields in m: as opx_test.c set them */
-    addcomb_note_on(&t, &v);
-    ENG_ADDCOMB.render(&t, &v, (uint32_t)n ? dst : dst, (uint32_t)n, &m);
+    addfm_note_on(&t, &v);
+    ENG_ADDFM.render(&t, &v, (uint32_t)n ? dst : dst, (uint32_t)n, &m);
 }
 
 static void test_render(void)
@@ -148,10 +148,10 @@ static void test_render(void)
     CHECK(rms(out2, N) < rms(out1, N) / 2, "HP removes fundamental");
 
     /* every factory preset renders, bounded, at low/mid/high pitch */
-    for (i = 0; i < (int)ENG_ADDCOMB.npresets; i++) {
+    for (i = 0; i < (int)ENG_ADDFM.npresets; i++) {
         int pt[3] = {480, 960, 1560}, j;
         for (j = 0; j < 3; j++) {
-            render_case(ENG_ADDCOMB.presets[i].e, pt[j], 4096, out1, 0, 127, 0, 0);
+            render_case(ENG_ADDFM.presets[i].e, pt[j], 4096, out1, 0, 127, 0, 0);
             if (rms(out1, 4096) == 0 || peak(out1, 4096) >= 500000)
                 CHECK(0, "preset silent or unbounded");
         }
@@ -170,21 +170,21 @@ static void test_render(void)
     }
 }
 
-_Static_assert(sizeof(addcomb_note_t) * ADDCOMB_POLY == sizeof(ENG_ADDCOMB.mem) || 1, "see below");
+_Static_assert(sizeof(addfm_note_t) * ADDFM_POLY == sizeof(ENG_ADDFM.mem) || 1, "see below");
 /* memory: descriptor must agree with the struct and fit the per-part pool */
 static void test_size(void)
 {
-    CHECK(ENG_ADDCOMB.poly == ADDCOMB_POLY, "polyphony");
-    CHECK(ENG_ADDCOMB.mem == sizeof(addcomb_note_t) * ADDCOMB_POLY, "mem size agrees");
-    CHECK(ENG_ADDCOMB.mem <= 8592u, "fits per-part pool (was OPX 8540)");
-    CHECK(ENG_ADDCOMB.keep == 0x03, "filter state kept in v->s[0..1]");
+    CHECK(ENG_ADDFM.poly == ADDFM_POLY, "polyphony");
+    CHECK(ENG_ADDFM.mem == sizeof(addfm_note_t) * ADDFM_POLY, "mem size agrees");
+    CHECK(ENG_ADDFM.mem <= 8592u, "fits per-part pool (was OPX 8540)");
+    CHECK(ENG_ADDFM.keep == 0x03, "filter state kept in v->s[0..1]");
 }
 
 int main(void)
 {
     test_pow2(); test_xdelay(); test_stage(); test_period();
     test_render(); test_size();
-    printf(fails ? "ADDCOMB: %d failures\n" : "ADDCOMB: all ok\n", fails);
+    printf(fails ? "ADDFM: %d failures\n" : "ADDFM: all ok\n", fails);
     return fails != 0;
 }
 

@@ -33,8 +33,8 @@ static const char *const PRESET_CAT[21] = {
     "KKLL",                      /* 4 SAMPLE: PIANO, (PIANO: the retired TRANH's alias), FLUTE, SAX */
     "PLBF",                      /* 5 VOICE: CHOIR AAH, VOX LEAD, WOW BASS, WHISPER */
     "BLLUP",                     /* 6 TRIO: FAT BASS, ARP LEAD, SYNC LEAD, RING BELL, CHIP CHOIR */
-#if FELUCCA_ADDCOMB
-    "UUKPPBFP", /* 7 ADDCOMB: SAWBOW KARPLUS ORGAN GLASS HOLLOW SUB+ METAL PURE ADD */
+#if FELUCCA_ADDFM
+    "UUKPPBFP", /* 7 ADDFM: SAWBOW KARPLUS ORGAN GLASS HOLLOW SUB+ METAL PURE ADD */
 #else
     "",                          /* 7 (retired) */
 #endif

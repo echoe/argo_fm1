@@ -90,7 +90,7 @@ static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN",
 /* 1.8: AFTERTOUCH SENS, the keys' pressure (keytouch.c): OFF (the keys send none; the routing still takes MIDI's), 1 the
  * firmest lean for full pressure .. 10 the lightest */
 static const char *const N_ATSNS[] = {"OFF", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
-static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-", "PHASE", "LOFI", FELUCCA_SAMPLE ? "SAMPLE" : "-", "VOICE", "TRIO", FELUCCA_ADDCOMB ? "ADDCOMB" : "-",   /* 7: OPX, WHEEL's slot ("-": a retired engine's number) */
+static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-", "PHASE", "LOFI", FELUCCA_SAMPLE ? "SAMPLE" : "-", "VOICE", "TRIO", FELUCCA_ADDFM ? "ADDFM" : "-",   /* 7: OPX, WHEEL's slot ("-": a retired engine's number) */
                                              FELUCCA_GRAIN ? "GRAIN" : "-", "PHYS", "DRUM", "LEAD", "FM6",
                                              FELUCCA_SLICE ? "SLICE" : "-",   /* ("-": a retired engine's number, ENG_FM4_GONE) */
 #if FELUCCA_SHDRUM
@@ -280,9 +280,9 @@ static const param_desc_t *eng_xdesc(uint32_t e, uint32_t id)
         return 0;
     if (e == ENGI_LEAD)
         return lead_xdesc(id);
-#if FELUCCA_ADDCOMB
-    if (e == ENGI_ADDCOMB)
-        return addcomb_xdesc(id);
+#if FELUCCA_ADDFM
+    if (e == ENGI_ADDFM)
+        return addfm_xdesc(id);
 #endif
 #if FELUCCA_SWARM
     if (e == ENGI_SWARM)
@@ -636,8 +636,8 @@ static const page_t PAGES[] = {
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_E7}},   /* ANALOG only (1.5, #104): TYPE CUT RES KTR */
-#if FELUCCA_ADDCOMB
-    {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_FM1_SUS, P_FM1_REL, P_FM1_ATK}, ENGI_ADDCOMB + 1}, /* ADDCOMB only: TYPE CUT RES KTR */
+#if FELUCCA_ADDFM
+    {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_FM1_SUS, P_FM1_REL, P_FM1_ATK}, ENGI_ADDFM + 1}, /* ADDFM only: TYPE CUT RES KTR */
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},

@@ -468,7 +468,7 @@ static int up_load(uint32_t k)
 #endif
     {
         fm1_irq_off();                                  /* the audio ISR must not see half a sound */
-        t->eng_req = (uint8_t)(eng_ok(r->engine) ? r->engine : 0u);   /* (PHYS / ADDCOMB not built: ANALOG) */
+        t->eng_req = (uint8_t)(eng_ok(r->engine) ? r->engine : 0u);   /* (PHYS / ADDFM not built: ANALOG) */
         for (i = 0; i < P_COUNT; i++)
             if (!param_kept(i))
                 t->p[i] = v[i];

@@ -5202,8 +5202,8 @@ static int test_fm4_retired(void)
                                             "SAMPLE",
 #endif
                                             "VOICE", "TRIO",
-#if FELUCCA_ADDCOMB
-                                            "ADDCOMB",
+#if FELUCCA_ADDFM
+                                            "ADDFM",
 #endif
 #if FELUCCA_GRAIN
                                             "GRAIN",
@@ -5243,7 +5243,7 @@ static int test_fm4_retired(void)
             last = e;
             r++;
         }
-        bad += check("engines shown ANALOG FM6 PHASE ... TRIO ADDCOMB PHYS LEAD SLICE DRUM SHDRUM SWARM FMTONE WAVETONE (ENGINE_ORDER); PRESETS lists them so",
+        bad += check("engines shown ANALOG FM6 PHASE ... TRIO ADDFM PHYS LEAD SLICE DRUM SHDRUM SWARM FMTONE WAVETONE (ENGINE_ORDER); PRESETS lists them so",
                      ok && r == NENG_SHOWN);
     }
     /* a user preset stored with engine 1: kept as it is, it loads as FM6 with the converted patch */
