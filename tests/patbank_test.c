@@ -633,12 +633,12 @@ int main(void)
             ok &= v && len == PB_HDR + PB_N * (1u + PB_BM) && v[0] == 'P' && v[1] == 'B' && v[2] == PB_FMT && v[3] == t2;
         }
         v = st_view(OBJ_PB0 + PB_META_O, &len);
-        ok &= v && len < 700u && v[3] == PB_META_O && !st_view(OBJ_PB0 + 5u, &len);     /* (an empty store: 80 bytes a track; the sixth object unused) */
+        ok &= v && len < 700u && v[3] == PB_META_O && st_view(OBJ_PB0 + 5u, &len);     /* (an empty store: 80 bytes a track; the sixth object: tracks 5..8) */
         fill_mirror(1, 12);                                                              /* 12 steps in every sequence */
         ok &= pb_store_save(1, PB_ALLOBJ) == 0;
         v = st_view(OBJ_PB0 + PB_NOBJ + 2u, &len);
         ok &= v && len > 8u * 40u && len < 8u * (1u + PB_BM + 12u * 7u) + 8u;   /* (12 steps of up to 7 bytes: the steps of 128 collide less than those of 64) */
-        bad += check("sparse sequence banks: an empty store is 80 bytes a track, 12 steps a sequence about 0.6 KB; the sixth object is not used", ok);
+        bad += check("sparse sequence banks: an empty store is 80 bytes a track, 12 steps a sequence about 0.6 KB; the sixth object holds tracks 5..8", ok);
     }
     {   /* round trip, a store, its gen settings, chain masks, automation and chord packs; a step that was emptied is as empty as a new one */
         static uint8_t keep[PB_NSEQ][PB_PAT_B];
@@ -801,8 +801,29 @@ int main(void)
         ok &= pb_select(4, 0) == 0 && has(4, 0, 55) && !has(4, 3, 58) && pb_select(4, 2) == 0 && has(4, 3, 58);
         ok &= has(0, 0, 40) && has(5, 1, 57) && pb_filled(4, 0) && pb_filled(4, 2) && !pb_filled(4, 1);
         ok &= motion_set_event(&trk[4], 3, P_ATK, 10) != 0 && motion.count == 0;
-        ok &= pb_store_save(0, PB_ALLOBJ) == 0 && pb_store_load(0) >= 0 && !pb_cur[4] && !pb_cur[5];
-        bad += check("T5 T6: their own sequences, the others untouched, a load clears their banks", ok);
+        ok &= pb_select(7, 5) == 0; note(7, 9, 64);
+        ok &= pb_select(7, 0) == 0; note(7, 2, 62);
+        set_engine_of(&trk[6], 0); trk[6].p[P_LEVEL] = 77; trk[7].p[P_PAN] = -20; gen_set[5][GS_TSTY] = 3;
+        ok &= pb_store_save(0, PB_ALLOBJ) == 0;
+        for (i = NSAV; i < NTRK; i++) { uint32_t j; for (j = 0; j < NSTEP; j++) step_clear(&trk[i].step[j]); trk[i].p[P_LEVEL] = 1; trk[i].p[P_PAN] = 0; gen_set[i][GS_TSTY] = 0; }
+        pb_clear_all();
+        ok &= pb_store_load(0) == 1;
+        ok &= pb_cur[4] == 2 && has(4, 3, 58) && has(5, 1, 57) && has(7, 2, 62) && !has(7, 9, 64);
+        ok &= trk[6].p[P_LEVEL] == 77 && trk[7].p[P_PAN] == -20 && gen_set[5][GS_TSTY] == 3;
+        ok &= pb_select(4, 0) == 0 && has(4, 0, 55) && pb_select(7, 5) == 0 && has(7, 9, 64);
+        bad += check("T5..T8: sound, steps and all sequences come back from a save", ok);
+    }
+
+    {   /* the autosave: a change to track 8's sound alone is written, and comes back at power-on */
+        reset();
+        note(7, 4, 61); trk[7].p[P_LEVEL] = 90;
+        ok = pb_flush_live() == 0;
+        trk[7].p[P_LEVEL] = 55;
+        { uint32_t s0 = autosave_sig(); trk[7].p[P_LEVEL] = 56; ok &= autosave_sig() != s0; }
+        ok &= pb_flush_live() == 0;
+        trk[7].p[P_LEVEL] = 0; step_clear(&trk[7].step[4]); pb_clear_all();
+        ok &= pb_store_load(PB_LIVE) == 1 && trk[7].p[P_LEVEL] == 56 && has(7, 4, 61);
+        bad += check("T8: a sound change alone is autosaved and comes back", ok);
     }
 
     printf(bad ? "patbank test FAILED\n" : "patbank test passed\n");

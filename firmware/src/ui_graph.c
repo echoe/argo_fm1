@@ -2282,6 +2282,29 @@ static void draw_gens(void)
 /* SEQ > SEQUENCE: under each track's card its eight sequences, one over the other (12 px, 2 apart): the one playing in the
  * accent, the ones with notes raised, the empty ones flat; the selected track's brighter */
 static uint32_t sqs_sig[4];
+static uint32_t lvl_sig[4];
+static void draw_levels(void)                            /* GLO > LEVEL: a bar a track */
+{
+    uint32_t k;
+    if (ui.force) {
+        draw_gaps(graph_y(), graph_h());
+        memset(lvl_sig, 0, sizeof lvl_sig);
+    }
+    for (k = 0; k < 4u; k++) {
+        uint32_t t = cur_page()->id[k] % NTRK, sig;
+        int32_t v = trk[t].p[P_LEVEL], h;
+        sig = ((uint32_t)v << 8 | (uint32_t)(t == song.sel) << 4 | (uint32_t)(trk[t].p[P_MUTE] != 0)) * 2654435761u + 1u;
+        if (!ui.force && sig == lvl_sig[k])
+            continue;
+        lvl_sig[k] = sig;
+        h = (v - TP[P_LEVEL].min) * (H_GRAPH - 8) / (TP[P_LEVEL].max - TP[P_LEVEL].min);
+        cv_begin(CARD_W, H_GRAPH, T_BG);
+        cv_rrect(0, 4, CARD_W, H_GRAPH - 8, 3, T_SURF, T_BG);
+        if (h >= 6)
+            cv_rrect(0, H_GRAPH - 4 - h, CARD_W, h, 3, trk[t].p[P_MUTE] ? T_RAISE : t == song.sel ? T_ACCENT : T_MID, T_SURF);
+        cv_blit((uint32_t)CARD_X(k), Y_GRAPH);
+    }
+}
 static void draw_seqs(void)
 {
     uint32_t c, r;
@@ -2675,6 +2698,10 @@ static void draw_graph(void)
         return;
     }
 #if FELUCCA_PATBANK
+    if (!ui.home && pg->graph == GR_LVLS) {
+        draw_levels();
+        return;
+    }
     if (!ui.home && pg->graph == GR_SEQS) {
         draw_seqs();
         return;

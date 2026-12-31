@@ -367,7 +367,7 @@ static void pb_sync(uint32_t t)
 static void pb_sync_all(void)
 {
     uint32_t t;
-    for (t = 0; t < NSAV; t++)
+    for (t = 0; t < NTRK; t++)
         pb_sync(t);
 }
 
@@ -561,7 +561,7 @@ static void pb_reset_to_live(void)
     gen_defaults();                                      /* (the ARP's GEN knobs: the store's, if it has them, come after) */
     cpk_defaults();                                      /* (CHRD PLAY's chord packs, the same) */
     memset(play_lat, 0, sizeof play_lat);
-    for (t = 0; t < NSAV; t++)
+    for (t = 0; t < NTRK; t++)
         pb_sync(t);
     pb_dirty = PB_ALLOBJ;
     pb_gen++;

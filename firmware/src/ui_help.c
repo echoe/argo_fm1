@@ -67,6 +67,8 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"VOICE 2", "[K2]DETUNE[K3]PAN[K4]MUTE"},
     {"VOICE 3", "[K1]SPREAD[K2]AFTERTOUCH F3-C5"},
     {"SONG", "[K1]SECTION[KEYS]A-D[PRESETS]SEQ"},
+    {"LEVEL 1-4", "[K1-4]LEVELS[GLO]NEXT"},
+    {"LEVEL 5-8", "[K1-4]LEVELS[GLO]SONG"},
     {"USER", "[K1]SLOT[OCT+]SAVE[SAVE]PRESETS"},
     {"PRESETS", "[K2]ENGINE[K3]FAV[K4]LIST"},
     {"PHRASES", "[K1]PHRASE[OCT+]LOAD[SAVE]PROJECT"},

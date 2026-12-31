@@ -1514,7 +1514,7 @@ static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, conti
 static uint32_t autosave_sig(void)
 {
     uint32_t h = 2166136261u, i, j;
-    for (i = 0; i < NSAV; i++) {
+    for (i = 0; i < NTRK; i++) {                        /* (5..8 too: they are saved with the sequence banks) */
         const track_t *t = &trk[i];
         for (j = 0; j < P_COUNT; j++) {
             int16_t v = motion_base_value(t, j);

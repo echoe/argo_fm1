@@ -296,6 +296,123 @@ static void pb_convert_all(void)                        /* power-on (project.c a
     for (s = 0; s < PB_NSTORE; s++)
         (void)pb_store_convert(s);
 }
+/* Tracks NSAV.. (5..8): their sound and eight sequences, in the store's sixth object (o 5), so the project record and
+ * objects 0..4 stay as they were. {'T', '8', 1, tracks}, then per track: engine, preset, the sequence it plays, its
+ * CHAIN mask, GEN's GS_N knobs, P_COUNT values (2 bytes each), the FM6 patch as the record packs it, the eight LENs,
+ * the eight lists (as objects 0..3). No automation (those tracks record none). Written after the meta object, so a
+ * store is already in the new format. An older store has none: its load leaves those tracks' sound and steps alone. */
+#define PB_X_O 5u
+#define PB_X_BIT 0x20u
+#define PB_X_FM6 (sizeof ((project_t *)0)->fm6[0])
+#define PB_X_TRK (4u + GS_N + 2u * P_COUNT + PB_X_FM6 + PB_N)
+static uint32_t pb_x_live;                          /* CRC of what the live store holds */
+static uint32_t pb_x_build(void)                    /* -> pb_wire: its length, 0 = it does not fit */
+{
+    PB_WIRE_USE();
+    uint32_t t, k, j, pos = 4u, need = 4u;
+    for (t = NSAV; t < NTRK; t++) {
+        need += PB_X_TRK;
+        for (k = 0; k < PB_N; k++)
+            need += pb_list_size(t, k);
+    }
+    if (need > PB_OBJ_MAX)
+        return 0;
+    pb_wire[0] = 'T'; pb_wire[1] = '8'; pb_wire[2] = 1; pb_wire[3] = NTRK - NSAV;
+    for (t = NSAV; t < NTRK; t++) {
+        const track_t *tr = &trk[t];
+        pb_wire[pos++] = tr->eng_req;
+        pb_wire[pos++] = tr->preset;
+        pb_wire[pos++] = pb_cur[t];
+        pb_wire[pos++] = pb_cmask[t];
+        for (j = 0; j < GS_N; j++)
+            pb_wire[pos++] = gen_set[t][j];
+        for (j = 0; j < P_COUNT; j++) {
+            uint16_t v = (uint16_t)tr->p[j];
+            pb_wire[pos++] = (uint8_t)v;
+            pb_wire[pos++] = (uint8_t)(v >> 8);
+        }
+        fm6_pack(fm6_patch[t], pb_wire + pos); pos += PB_X_FM6;
+        for (k = 0; k < PB_N; k++)
+            pb_wire[pos++] = pb_len[t * PB_N + k];
+        for (k = 0; k < PB_N; k++)
+            pos += pb_list_put(pb_wire + pos, t, k);
+    }
+    return pos;
+}
+static void pb_x_load(uint32_t s)
+{
+    PB_WIRE_USE();
+    uint32_t t, k, j, pos, p, sz, i;
+    uint8_t pat[PB_PAT_B];
+    int n = st_load(OBJ_PB0 + s * PB_NOBJ + PB_X_O, pb_wire, sizeof pb_wire);
+    if (n < 4 || pb_wire[0] != 'T' || pb_wire[1] != '8' || pb_wire[2] != 1 || pb_wire[3] != NTRK - NSAV)
+        return;
+    pos = 4u;                                       /* all of it checked before any is taken */
+    for (t = NSAV; t < NTRK; t++) {
+        if (pos + PB_X_TRK > (uint32_t)n || pb_wire[pos + 2u] >= PB_N)
+            return;
+        pos += PB_X_TRK;
+        for (k = 0; k < PB_N; k++) {
+            if (pos >= (uint32_t)n || !(sz = pb_seq_get(pat, pb_wire + pos, (uint32_t)n - pos)))
+                return;
+            pos += sz;
+        }
+    }
+    pos = 4u;
+    for (t = NSAV; t < NTRK; t++) {
+        track_t *tr = &trk[t];
+        uint32_t e = pb_wire[pos], preset = pb_wire[pos + 1u], cur = pb_wire[pos + 2u], cm = pb_wire[pos + 3u], len;
+        uint8_t v[FP_SIZE + 1u];
+        pos += 4u;
+        if (!eng_ok(e))
+            e = 0;
+        for (j = 0; j < GS_N; j++, pos++)
+            gen_set[t][j] = pb_wire[pos] < 128u ? pb_wire[pos] : 0u;
+        fm1_irq_off();
+        tr->eng_req = (uint8_t)e;
+        tr->preset = (uint8_t)preset;
+        tr->user = 0;
+        for (i = 0; i < P_COUNT; i++) {
+            int16_t x = (int16_t)(pb_wire[pos + 2u * i] | (uint32_t)pb_wire[pos + 2u * i + 1u] << 8);
+            tr->p[i] = (int16_t)param_fit(param_desc_of(e, i), x);
+        }
+        pos += 2u * P_COUNT;
+        fm6_unpack(pb_wire + pos, v);
+        fm6_set_patch(t, v);
+        fm6_adopt(t);
+        fm1_irq_on();
+        pos += PB_X_FM6;
+        len = pos;
+        pos += PB_N;
+        pb_cur[t] = (uint8_t)cur;
+        pb_cmask[t] = (uint8_t)cm;
+        pb_next[t] = 0;
+        for (k = 0, p = pos; k < PB_N; k++, p += sz) {
+            sz = pb_seq_get(pat, pb_wire + p, (uint32_t)n - p);
+            pb_len[t * PB_N + k] = pb_wire[len + k];
+            (void)pb_mput(t * PB_N + k, pat);
+            if (k == cur) {
+                for (i = 0; i < NSTEP; i++)
+                    step_clear(&tr->step[i]);
+                (void)pb_unpack_pat(tr->step, pat);
+            }
+        }
+        pos = p;
+        pat_sig[t] = ~steps_sig(tr);
+        pb_rehash(t);
+        pb_sync(t);
+    }
+}
+static int pb_x_save(uint32_t s, uint32_t n)        /* n: pb_x_build's */
+{
+    uint32_t c = st_crc32(pb_wire, n);
+    if (st_save(OBJ_PB0 + s * PB_NOBJ + PB_X_O, pb_wire, n))
+        return 1;
+    if (s == PB_LIVE)
+        pb_x_live = c;
+    return 0;
+}
+
 /* store s's sixth object holds nothing of the sequence banks, so that the OPX engine may write it (opx_store.c, a backup
  * restore): the store is in the sparse format, or has no old meta object to lose. 0 when the old one is still there (the
  * conversion at power-on failed: nothing is written over it; the next power-on tries again). Looks through st_view: the
@@ -342,12 +459,19 @@ static int pb_store_save(uint32_t s, uint32_t mask)
     for (t = 0; t < NSAV; t++)
         if (((mask >> t) & 1u) && pb_track_size(t) > PB_OBJ_MAX)
             return 4;
+    if (mask == PB_ALLOBJ && !pb_x_build())              /* (tracks 5..8 do not fit: nothing is written) */
+        return 4;
     for (o = 0; o < PB_NUSED; o++)
         if ((mask >> o) & 1u) {
             uint32_t n = pb_build(o);
             if (st_save(OBJ_PB0 + s * PB_NOBJ + o, pb_wire, n))
                 return 2;
         }
+    if (mask == PB_ALLOBJ || (mask & PB_X_BIT)) {
+        uint32_t n = pb_x_build();
+        if (n && pb_x_save(s, n))
+            return 2;
+    }
     return 0;
 }
 
@@ -510,6 +634,7 @@ static int pb_store_load(uint32_t s)
         pb_rehash(t);
         pb_sync(t);
     }
+    pb_x_load(s);
     pb_dirty = PB_ALLOBJ;
     pb_gen++;
     return 1;
@@ -590,6 +715,11 @@ static int pb_flush_live(void)
     uint32_t m;
     pb_sync_all();
     m = pb_dirty;
+    {
+        uint32_t n = pb_x_build();                      /* (tracks 5..8: their sound has no dirty bit) */
+        if (n && st_crc32(pb_wire, n) != pb_x_live)
+            m |= PB_X_BIT;
+    }
     if (!m)
         return 0;
     if (pb_store_save(PB_LIVE, m))

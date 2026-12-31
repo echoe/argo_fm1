@@ -1228,6 +1228,19 @@ static void draw_columns(void)
     }
 #endif
 #if FELUCCA_PATBANK
+    if (cur_page()->graph == GR_LVLS) {                /* GLO > LEVEL: four tracks' levels */
+        char lb[3] = {'T', '1', 0};
+        for (c = 0; c < 4u; c++) {
+            uint32_t t = cur_page()->id[c] % NTRK;
+            int32_t v = trk[t].p[P_LEVEL];
+            char b[8];
+            lb[1] = (char)('1' + t);
+            fmt_int(b, v);
+            draw_column(c, lb, b, "", t == song.sel ? T_ACCENT : VAL(c),
+                        (v - TP[P_LEVEL].min) * 1000 / (TP[P_LEVEL].max - TP[P_LEVEL].min), ICON_MIX);
+        }
+        return;
+    }
     if (cur_page()->graph == GR_SEQS) {                /* SEQUENCE: the sequence (1..8) each track plays, KNOB 1..4 */
         char lb[3] = {'T', '1', 0}, sq[2] = {'1', 0}, cn[3] = {'x', '1', 0};   /* (cn: the chain's length) */
         for (c = 0; c < 4u; c++) {

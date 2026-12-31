@@ -86,6 +86,10 @@ static int mom_turn(uint32_t k, int32_t s)
     const track_t *t = ui.home ? home_trk(k) : TSEL;     /* (HOME LEVELS: KNOB k is track k's) */
     if (ui.home) {
         d = home_param(k, &vp);
+    } else if (pg->graph == GR_LVLS) {
+        vp = &trk[pg->id[k & 3u] % NTRK].p[P_LEVEL];
+        d = &TP[P_LEVEL];
+        t = &trk[pg->id[k & 3u] % NTRK];
     } else if (pg->scope == SC_TRK && !ss_any(lock_held())) {  /* MIXER (#195): the selected track's LEVEL PAN REV MUTE */
         static const uint8_t MIX_ID[4] = {P_LEVEL, P_PAN, P_REV, P_MUTE};   /* (tracks_edit's knobs) */
         vp = &TSEL->p[MIX_ID[k & 3u]];
@@ -1163,6 +1167,13 @@ static void edit_param(uint32_t slot, int32_t steps)
 #if FELUCCA_PATBANK
     if (pg->graph == GR_SEQS) {
         seqs_edit(slot, steps);
+        return;
+    }
+    if (pg->graph == GR_LVLS) {
+        track_t *tr = &trk[pg->id[slot & 3u] % NTRK];
+        int16_t *v = &tr->p[P_LEVEL];
+        *v = (int16_t)clamp(*v + accel(EN_K1 + slot, steps, TP[P_LEVEL].max - TP[P_LEVEL].min), TP[P_LEVEL].min, TP[P_LEVEL].max);
+        motion_capture(tr, P_LEVEL, *v);
         return;
     }
     if (pg->graph == GR_GENS) {

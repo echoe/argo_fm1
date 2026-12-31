@@ -245,13 +245,13 @@ static void as_power_on(void)                            /* RAM lost: the defaul
     proj_name[0] = 0;
     chain_defaults(&chain_config);
     host_tracks_init();
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NSAV; k++)
         trk[k].eng_req = trk[k].engine = (uint8_t)TRK_DEF[k][0];
 }
 static void as_edit(uint32_t i)                          /* a change a project holds: step i's note (always another) */
 {
     static uint32_t n;
-    track_t *t = &trk[i % NTRK];
+    track_t *t = &trk[i % NSAV];
     step_t *s = &t->step[i % 16u];
     s->time = ST_NOTE;
     s->n = 1;
@@ -640,7 +640,7 @@ int main(void)
         v5.size = sizeof v5;
         for (i = 0; i < G_COUNT; i++)
             v5.g[i] = GP[i].def;
-        for (i = 0; i < NTRK; i++) {
+        for (i = 0; i < NSAV; i++) {
             v5.t[i].engine = trk[i].engine;
             memcpy(v5.t[i].p, trk[i].p, sizeof v5.t[i].p);
         }
